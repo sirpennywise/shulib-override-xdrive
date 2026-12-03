@@ -336,12 +336,48 @@ void runXdrive() {
     st.devices->telemetry().log(hal::LogLevel::Info, kTag, kOpcontrolLive);
     hal::IClock& clock = st.devices->clock();
     diag::ControllerFaultDisplay& faultDisplay = *st.faultDisplay;
+
+    // ── LIVE POSITION READOUT (2026-12-02): the odometry's X / Y / heading on the brain screen,
+    //    ~5 times a second, for checking tracking against a tape measure. B zeroes X and Y (the
+    //    heading stays the IMU's, as Chassis::setPose documents). Display only: it never commands.
+    pros::c::screen_set_eraser(kColBg);
+    pros::c::screen_erase();
+    printText(TextSize::Medium, kRowX, 8, kColText, kColBg, "LIVE POSITION (odometry)");
+    printText(TextSize::Small, kRowX, 140, kColDim, kColBg,
+              "X = forward (in), Y = left (in), heading CCW +");
+    printText(TextSize::Small, kRowX, 158, kColDim, kColBg,
+              "Press B on the controller to zero X and Y");
+    hal::ButtonEdge zeroButton{};
+    double lastPaintS = -1.0;
+    hal::IController& master = *st.master;
+    auto paintPose = [&r, &clock, &zeroButton, &lastPaintS, &master] {
+        if (zeroButton.update(master.pressed(hal::ControllerButton::B))) {
+            const math::Pose2d p = r.chassis().pose();
+            r.chassis().setPose(math::Pose2d{units::Length{0.0}, units::Length{0.0}, p.heading()});
+        }
+        const double nowS = clock.now().value();
+        if (lastPaintS >= 0.0 && nowS - lastPaintS < 0.2) {
+            return;
+        }
+        lastPaintS = nowS;
+        const math::Pose2d p = r.chassis().pose();
+        char buf[48];
+        std::snprintf(buf, sizeof buf, "X:  %8.2f in", p.x().value());
+        printText(TextSize::Medium, kRowX, 44, kColText, kColBg, buf, 30);
+        std::snprintf(buf, sizeof buf, "Y:  %8.2f in", p.y().value());
+        printText(TextSize::Medium, kRowX, 74, kColText, kColBg, buf, 30);
+        std::snprintf(buf, sizeof buf, "H:  %8.1f deg", p.heading().radians() * 180.0 / 3.14159265358979);
+        printText(TextSize::Medium, kRowX, 104, kColText, kColBg, buf, 30);
+    };
+
     teleop::runDriverControl(
         r.chassis(), *st.master, st.devices->pacer(), st.shaper, kLoopConfig,
         [] { return pros::c::competition_is_disabled() != 0; },
         [&r] { return driverHeading(r); },
-        [&clock, &faultDisplay](const math::ChassisSpeeds&, bool, const teleop::DriveShaperState&) {
+        [&clock, &faultDisplay, &paintPose](const math::ChassisSpeeds&, bool,
+                                            const teleop::DriveShaperState&) {
             faultDisplay.update(clock.now());
+            paintPose();
         });
 }
 
