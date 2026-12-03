@@ -56,8 +56,9 @@ namespace shulib::bench {
 /// the HA-111 label, because `config::XDriveDrivetrain` has no provenance field and the banner
 /// (`robot::Robot::describe()`) must say what this robot is.
 // ═══ OUR ROBOT (2026-12-02) ═════════════════════════════════════════════════════════
-// PORTS are from RobotPortsList.txt (real). Everything marked MEASURE is still a stand-in:
-// motor signs, cartridge, drive radius, tracking-wheel diameters and offsets.
+// PORTS are from RobotPortsList.txt (real). All geometry is now MEASURED (2026-12-02): motor
+// signs (drive test), green cartridges, 8.8 in drive radius, 2.75 in tracking wheels, offsets
+// from the IMU spin offset tool. Motion tuning (PID) is still the library's provisional default.
 // The horizontal tracking wheel is the 3-wire Optical Shaft Encoder on A/B; shulib reaches it
 // through the reserved stand-in smart port hal::kAdiPodStandInPort (21) — see hal/adi_pod.hpp.
 // Nothing may be plugged into smart port 21.
@@ -66,8 +67,8 @@ namespace shulib::bench {
 inline constexpr config::RobotConfig kInventedXDrive{
     .identity = {.name = "Our X-drive"},
     .drivetrain = {.kind = config::DrivetrainKind::XDrive,
-                   // FL 1, BL 11, BR 12, FR 2 (x_drive.hpp's wheel order). SIGNS: MEASURE — a
-                   // pure spin must drive every wheel the same way; flip a sign if one fights.
+                   // FL 1, BL 11, BR 12, FR 2 (x_drive.hpp's wheel order). Signs: + = the
+                   // wheel pushes the robot counter-clockwise (x_drive.hpp's convention).
                    .xdrive = {.ports = {-1, -11, -12, -2},  // signs from drive test 2026-12-02
                               .cartridge = hal::MotorCartridge::Green,  // confirmed 2026-12-02: green (200 rpm)
                               .imuPort = 10,
