@@ -68,7 +68,7 @@ inline constexpr config::RobotConfig kInventedXDrive{
     .drivetrain = {.kind = config::DrivetrainKind::XDrive,
                    // FL 1, BL 11, BR 12, FR 2 (x_drive.hpp's wheel order). SIGNS: MEASURE — a
                    // pure spin must drive every wheel the same way; flip a sign if one fights.
-                   .xdrive = {.ports = {1, 11, -12, -2},
+                   .xdrive = {.ports = {-1, -11, -12, -2},  // signs from drive test 2026-12-02
                               .cartridge = hal::MotorCartridge::Green,  // MEASURE: check cartridges
                               .imuPort = 10,
                               .driveRadius = units::Length{7.0}}},  // MEASURE: centre to wheel, in
