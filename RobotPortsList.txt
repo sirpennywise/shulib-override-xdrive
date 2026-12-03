@@ -1,0 +1,21 @@
+3.25" drive wheels 
+
+Front Left Motor - Port 1
+Front Right Motor - Port 2
+Rear Left Motor - Port 11
+Rear Right Motor - Port 12
+
+2.75" Tracking Wheels
+Vertical Tracking Wheel - Port 20
+Horizontal Tracking Wheel - 3 wire ports A and B
+
+Distance Sensors
+Front - Port 18
+Back - Port 16
+Left - Port 19
+Right - Port 17
+
+IMU - Port 10 
+Wireless Radio - Port 13
+
+Reserved for shulib (keep EMPTY) - Port 21 (stand-in number for the 3-wire tracking encoder on A/B)

@@ -1,0 +1,9 @@
+# Editor-only settings for VS Code's clangd code checker (red squiggles / "Problems" panel).
+# The real build (make) does not read this file. It tells clangd what the Makefile tells the
+# compiler: where shulib's headers are, C++20, and which robot is being built (X-drive).
+CompileFlags:
+  Add:
+    - -std=gnu++20
+    - -IC:/Users/sirpe/Documents/shulib/include
+    - -iquoteC:/Users/sirpe/Documents/shulib/src
+    - -DSHULIB_ROBOT_XDRIVE_INVENTED

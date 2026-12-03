@@ -1,0 +1,412 @@
+name: ci
+
+# Host-side verification of the PROS-free core, plus the ARM gate.
+# Runs the same checks we run locally: the architecture guards, the strict host
+# build, the test suite, (since chunk MECH-A1) the compile-refusal harness — every
+# build-time refusal of the mechanism core a robot file can reach must fail to
+# compile, naming its reason —,
+# (since chunk A4) a cross-COMPILE of every v2 header for
+# the V5's Cortex-A9, and (since chunk GATE1) the REAL on-robot BUILD — compile
+# AND link, every build (fourteen since ROB1-A's integration: three robot
+# variants and the tank drive/calibrate/autontest/competition/tune programs —
+# eight since TUNE1-B1 added "shulib Tune" — plus robot one's six, ROBOT=one and
+# its drive/calibrate/autontest/competition/tune, each refusing by name while a
+# fact it needs is owed and proven linking in a typed copy; T4 Part 3 retired
+# the tank library program) — of src/ under a warning policy.
+# (This file said the ARM link was impossible in CI until 2026-08-19 — "needs
+#  PROS's bundled toolchain". MEASURED FALSE at GATE1: the firmware archives are
+#  vendored in-tree and `make` links end to end at apt's arm-none-eabi-g++ 13.2.1
+#  with the Makefile's CXX_STANDARD:=gnu++20 pin. Do not re-derive the old
+#  blocker. What remains intentionally NOT in CI is only the on-robot RUN —
+#  uploading and executing needs the robot itself, chunks R3a/R3b/R3c.)
+# And (since chunk RMP1-A1) the ROUTE BUILDER, a web page: its model's node tests, the
+# page built from the robots' real tables, and that page in real browsers on Linux
+# (x64 and ARM) and Windows (Edge, Chrome, Firefox) — the two jobs at the end.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host-tests:
+    # PINNED to ubuntu-24.04 (2026-11-13): 'ubuntu-latest' moved to an image with GCC 15.2, whose new
+    # -Wunused-result reading of [[nodiscard]] inside doctest's CHECK_THROWS_AS failed the strict build
+    # on every push since mid-October -- while every local gate runs GCC 13.3 (Ubuntu 24.04). CI must
+    # judge the tree with the compiler the gates use; moving to GCC 15 is its own change (the tests
+    # made clean under it, verified), never a silent runner upgrade.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # python3 is REQUIRED by the host test build, not optional: it runs the
+      # documentation gates (tools/api_doc_tool.py) that fail the build when a
+      # public member is undocumented, when the generated reference in docs/api/
+      # is stale, when a documented example has drifted from the compiled test
+      # that proves it, or when a public document links into docs/internal/.
+      # Before chunk D3 the last two lived only in an internal verify script, so
+      # a rotted example passed CI; mutation found that, and this is the fix.
+      - name: Install host toolchain
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ python3
+
+      # ARCHITECTURE GUARD: the library must never include <pros/*>. That
+      # PROS-freeness is exactly what makes it host-testable. Scope = ALL of
+      # include/shulib/ (broadened at the C7 legacy cutover, 2026-08-10, when
+      # the old PROS-coupled code was deleted), EXCEPT the one path that exists
+      # to include PROS: include/shulib/hal/pros/, the adapter tree (chunk
+      # R1a). The exemption is PATH-ANCHORED (a prefix match on the exact
+      # directory), NOT --exclude-dir=pros: the name-based form was MEASURED
+      # missing a violation planted at include/shulib/localization/pros/ —
+      # any directory named "pros", anywhere, would have been exempt (D3: "a
+      # gate's exclusion list is where its holes live"; brief M8/M9).
+      # src/ remains the other deliberate exception: it lives outside include/shulib/
+      # — main.cpp, the PROS entry points, and the programs under src/programs/ and
+      # src/common/ (SRC1's layout, 2026-09-27) — and wires the PROS-free core to them.
+      # This grep says NOTHING about src/: the auton tester's pure headers
+      # (src/programs/auton_abort_watch.hpp, auton_tester_run.hpp, auton_tester_panel.hpp)
+      # and the team's src/team/autons.{hpp,cpp} are held PROS-free by a source pin in
+      # the host suite instead (test/auton_tester_source_test.cpp, COMP-t) — the host
+      # shim provides pros/rtos.hpp and pros/misc.hpp, so a compile could not tell.
+      - name: No <pros/> in the library (except hal/pros, path-anchored)
+        run: |
+          if grep -rnE '#[[:space:]]*include[[:space:]]*[<"]pros/' include/shulib \
+               | grep -v '^include/shulib/hal/pros/'; then
+            echo "::error::include/shulib must stay PROS-free outside hal/pros/ (no #include <pros/...> / \"pros/...\")"
+            exit 1
+          fi
+          echo "library is PROS-free (all of include/shulib except hal/pros/)"
+
+      # LAYERING GUARD (chunk A2, constraint 3): ground truth must never be reachable
+      # from an estimator. shulib/sim/ (the host plant) may include the core; the core
+      # may NEVER include shulib/sim/ — so code under test can only ever see the
+      # synthesized fakes, and truth stays a harness/assertion-only quantity.
+      # Scope = all of include/shulib/ EXCEPT sim/ itself (--exclude-dir), so a
+      # new core directory is covered the moment it exists — an enumerated list
+      # rots (broadened alongside the PROS guard at the C7 cutover).
+      - name: Core never includes the sim plant
+        run: |
+          if grep -rnE --exclude-dir=sim '#[[:space:]]*include[[:space:]]*[<"]shulib/sim/' \
+               include/shulib; then
+            echo "::error::the core must not depend on shulib/sim (ground truth would become reachable from estimators)"
+            exit 1
+          fi
+          echo "layering holds: core is sim-free"
+
+      # DOCUMENTATION GATES (chunk D3). Run explicitly as well as via the build,
+      # so a failure names itself in the CI log instead of appearing as "build
+      # failed" three hundred lines into a compile.
+      - name: Documentation gates (coverage, freshness, examples, removability, briefing, staleness)
+        run: |
+          python3 tools/api_doc_tool.py self-test
+          python3 tools/api_doc_tool.py check-coverage
+          python3 tools/api_doc_tool.py check-fresh
+          python3 tools/api_doc_tool.py check-examples
+          python3 tools/api_doc_tool.py check-removability
+          python3 tools/briefing_status.py self-test
+          python3 tools/briefing_status.py check
+          python3 tools/doc_staleness_audit.py self-test
+          python3 tools/doc_staleness_audit.py
+
+      - name: Configure (host tests)
+        run: cmake -S test -B build/test
+
+      - name: Build (strict -Werror)
+        run: cmake --build build/test
+
+      - name: Run tests
+        run: ./build/test/shulib_tests
+
+      # THE COMPILE-REFUSAL HARNESS (chunk MECH-A1, 2026-10-08; the MECH brief's §3.0). The
+      # mechanism core refuses a robot file's mistakes AT BUILD, each by name; a refusal no test can
+      # see is one a mutation can delete. Every one a robot file can reach (all but the two "used
+      # twice" fallbacks in mechanism/wiring.hpp, which no list can) has a translation unit in
+      # test/compile_refusals/ that must FAIL to compile and name its reason
+      # (test/compile_refusals/run_refusal.py judges it, matching the reason in a diagnostic's
+      # MESSAGE, never a path); four self-tests prove the judge cannot be fooled (a TU that
+      # compiles, the wrong reason, the reason only in a file name, the wrong line). The TUs are
+      # EXCLUDE_FROM_ALL object targets, so the build above never compiles them — this step does,
+      # one at a time (they share a lock on the build tree).
+      # A DETACHED harness must not pass (MECH-A1's review): with no test matching, ctest prints "No
+      # tests were found!!!" and exits 0 — so --no-tests=error, and the number of compile_refusal
+      # CTests must EQUAL the number of TUs in test/compile_refusals/ (a dropped add_subdirectory, a
+      # broken glob or a renamed test all fail here).
+      - name: Compile refusals (every build-time refusal names its reason)
+        run: |
+          ctest --test-dir build/test -R compile_refusal --no-tests=error --output-on-failure
+          tus=$(ls test/compile_refusals/*.cpp | wc -l)
+          tests=$(ctest --test-dir build/test -N -R compile_refusal | sed -n 's/^Total Tests: //p')
+          echo "compile-refusal TUs: $tus; their CTests: $tests"
+          test "$tests" -eq "$tus"
+
+  # ARM GATE (chunk A4: every v2 header; widened at chunk GATE1: the real src/
+  # build). The v2 core was verified to cross-compile clean for the V5's Cortex-A9
+  # at every chunk since A1 — but only by hand, so nothing KEPT it that way: a
+  # host-only construct (a header, an intrinsic, a hosted-only std facility) could
+  # enter the core unnoticed and surface on the robot, where it is expensive. This
+  # job holds the line. (The job NAME predates GATE1 and is kept stable.)
+  #
+  # Scope, stated honestly, in two layers:
+  #  * The HEADER step below is a COMPILE gate: every header under include/shulib/
+  #    as one TU, strict flags + -Werror, at the exact -std/-mcpu/-mfpu/-mfloat-abi
+  #    the V5 uses. The header list is GENERATED (find | sort), never hard-coded —
+  #    a gate you must remember to update when adding a file is a gate that rots.
+  #  * The SRC BUILD GATE steps (GATE1) run the REAL `make` — compile AND LINK,
+  #    producing bin/hot.package.bin — for EVERY build (ROBOT=bench, ROBOT=xdrive,
+  #    since R3b Session 2 ROBOT=tank, and since R3b Part 0b the second axis
+  #    ROBOT=tank PROGRAM=drive, since R3d Part 2 ROBOT=tank PROGRAM=calibrate,
+  #    since COMP-t ROBOT=tank PROGRAM=autontest, and since COMP-b ROBOT=tank
+  #    PROGRAM=competition, and since TUNE1-B1 ROBOT=tank PROGRAM=tune (the first
+  #    ROBOT-generic row: any robot with mechanisms) — eight builds; T4 Part 3
+  #    RETIRED ROBOT=tank PROGRAM=library (the tool keeps it retired; it owns the list);
+  #    since ROB1-A FOURTEEN — robot one's six ROBOT=one builds (its Tune among them,
+  #    since ROB1-A's integration onto TUNE1-B1), each linking or refusing by name
+  #    while a fact it needs is owed, and proven typed in a throwaway copy —
+  #    because until GATE1 src/ was in NO gate at all and the
+  #    Makefile records that this blind spot shipped a data abort to the robot.
+  #    Until 2026-08-19 this comment's ancestor claimed the link needed PROS's
+  #    bundled toolchain; measured false — firmware/*.a are vendored in-tree and
+  #    apt's gcc-arm-none-eabi (13.2.1) links it, with Makefile's gnu++20 pin.
+  #    The warning policy (no category allowed since G1 Part 2c's final run:
+  #    every warning in our code fails) and the self-test live in
+  #    tools/src_build_gate.py's header. A missing toolchain FAILS; never skips.
+  #  What is still NOT here: uploading to or running on a brain (chunks R3a/R3b/R3c).
+  arm-compile-gate:
+    # PINNED to ubuntu-24.04 (2026-11-13): 'ubuntu-latest' moved to an image with GCC 15.2, whose new
+    # -Wunused-result reading of [[nodiscard]] inside doctest's CHECK_THROWS_AS failed the strict build
+    # on every push since mid-October -- while every local gate runs GCC 13.3 (Ubuntu 24.04). CI must
+    # judge the tree with the compiler the gates use; moving to GCC 15 is its own change (the tests
+    # made clean under it, verified), never a silent runner upgrade.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ARM cross-compiler
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+
+      - name: Cross-compile every v2 header for the V5 (Cortex-A9, softfp)
+        run: |
+          find include/shulib -name '*.hpp' | sed 's|^include/||' | LC_ALL=C sort \
+            | awk '{print "#include \""$0"\""}' > all_headers.cpp
+          echo 'int main() { return 0; }' >> all_headers.cpp
+          echo "TU includes $(grep -c '#include' all_headers.cpp) headers"
+          arm-none-eabi-g++ -std=gnu++20 -Wall -Wextra -Wconversion -Wsign-conversion \
+            -Wshadow -Werror -Os -mcpu=cortex-a9 -mfpu=neon-fp16 -mfloat-abi=softfp \
+            -c all_headers.cpp -o /dev/null -Iinclude
+          echo "ARM compile gate: CLEAN (all v2 headers)"
+
+      # SRC BUILD GATE (chunk GATE1) — one command, identical to what is run
+      # locally. The self-test runs FIRST and proves the detectors can fire by
+      # planting real faults (a syntax error, a disallowed warning, a new dead
+      # function — -Wunused-function, a FAILURE since G1 Part 2c's final run — a
+      # vendor-path warning, a dropped or look-alike variant define, and — since
+      # G1 Part 2c, which retired the warning-count differential — a broken
+      # branch of src/build_selection.hpp's one #if chain, an unhandled program
+      # or robot, a build switch read anywhere else (each table, a library
+      # header, a host test, a .c++ or .S file and the host build's CMake
+      # included) in every directive form, a selection name made a macro, a
+      # program naming ANOTHER robot's table, a second chain, an entry point
+      # calling another program's function, a branch assigning the wrong
+      # program or the wrong ROBOT, the robot split into a chain of its own, a
+      # program the gate's table does not know, and — since SRC1 — a switch or
+      # another robot's table in each of src/'s folders, a header a second
+      # include root would answer instead of src/'s, an include not written
+      # from src/, an old-form include that must not build, and a src/ path a
+      # program prints that names no file) and building
+      # each where a build is what sees it; then check runs the gate itself. Both builds are
+      # forced fresh (bin/ and .d/ deleted) and the compiled-TU count is printed
+      # and verified, so an incremental no-op can never report green silently.
+      - name: src build gate self-test (prove the detectors fire)
+        run: python3 tools/src_build_gate.py self-test
+
+      - name: Build src/ for the V5 (real link, every variant, warning policy)
+        run: python3 tools/src_build_gate.py check
+
+  # THE ROUTE BUILDER (chunk RMP1-A1, 2026-11-14; the RMP1 brief A.4). The route builder is a web page for the
+  # team's non-coders, and the team lead's bar is that it works on WINDOWS and LINUX -- proven here, not assumed:
+  #   route-builder           its model's tests (node), the robots' descriptions from their REAL tables (the native
+  #                           `shulib_route_maker describe`, the suite's own flags), and the page itself built
+  #                           (tools/route_maker/build.py: the SITE form and the ONE FILE), handed on as an artifact
+  #                           -- the same file any team member can download from this run's page for offline use;
+  #   route-builder-browsers  that artifact in real browsers on EVERY row: Linux x64 and ARM (Playwright's Chromium
+  #                           and Firefox), and Windows (the runner's OWN Edge and Chrome, Playwright's Firefox, and
+  #                           Playwright's pinned Chromium beside them -- a red Edge or Chrome row next to a green
+  #                           pinned Chromium reads as the runner's browser moving, not the app; W15). Every page
+  #                           test fails on a Content-Security-Policy violation, a page error or a console error.
+  # The ONE dev dependency (Playwright, pinned in tools/route_maker/package.json + its lockfile) is the TESTS'; the
+  # app has none. The Windows rows first prove the builder's own files checked out LF (the scoped .gitattributes,
+  # W11) -- every golden compare is byte for byte.
+  # THE PREVIEW ENGINE (RMP1-A2e; A.2, A.3.3): route-builder also builds the REAL library in WebAssembly with the
+  # pinned Emscripten 6.0.13 (cached) and runs its tests -- WG1 (the runner and the exported C++: one record), WG2 and
+  # WG2s (the native program and the module agree), WG7 (the no-pace stop), SM -- and hands the module and its Linux
+  # records on; every row then runs the same module under its own Node and in its own browser (a step of its own,
+  # before the page's): the same bytes (WG3).
+  # ONE RESULT NEVER HIDES ANOTHER: each test step runs whatever another test did; it waits only for its own inputs
+  # (the site, the engine, the browser) and is skipped when one is missing. The rows run even when route-builder failed.
+  route-builder:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install host toolchain
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ python3
+      - name: The robots' descriptions, from their real tables (shulib_route_maker)
+        run: |
+          cmake -S test -B build/test
+          cmake --build build/test --target shulib_route_maker -j4
+      - name: Build the route builder without the engine (the robots' descriptions the engine's tests read)
+        run: python3 tools/route_maker/build.py --out build/route_maker_site --describe build/test/shulib_route_maker
+      - uses: actions/cache@v4
+        if: ${{ !cancelled() }}
+        with:
+          path: ~/emsdk
+          key: emsdk-6.0.13-35659964bc27
+      - id: emsdk
+        name: Emscripten 6.0.13 (pinned -- tools/route_maker/README.md)
+        if: ${{ !cancelled() }}
+        run: |
+          if [ ! -x ~/emsdk/upstream/emscripten/em++ ]; then
+            git clone https://github.com/emscripten-core/emsdk.git ~/emsdk
+            git -C ~/emsdk checkout 35659964bc2762fffec0d257997fb61475f765b7
+            ~/emsdk/emsdk install 6.0.13
+          fi
+          ~/emsdk/emsdk activate 6.0.13
+      - name: The preview engine (the library in WebAssembly, -Werror under Emscripten's Clang)
+        if: ${{ !cancelled() && steps.emsdk.outcome == 'success' }}
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          emcmake cmake -S tools/route_maker/wasm -B build/wasm
+          cmake --build build/wasm -j4
+      - name: The engine's tests (WG1, WG2 + WG8, WG2s, WG3, WG7, SM, RG1)
+        env:
+          ROUTE_MAKER_WASM: build/wasm
+          ROUTE_MAKER_NATIVE: build/test/shulib_route_maker
+          ROUTE_MAKER_WASM_WRITE_RECORDS: build/wasm/records.json
+        run: node --test tools/route_maker/test/wasm/*.test.mjs
+      - name: The native twin's records of PREVIEW's fixture routes (the browser rows have no native program)
+        run: node tools/route_maker/test/fixtures/record.mjs build/test/shulib_route_maker build/route_maker_site/robots.json --out build/wasm/native_records
+      - uses: actions/upload-artifact@v4
+        with:
+          name: route-builder-engine
+          path: |
+            build/wasm/*.mjs
+            build/wasm/*.wasm
+            build/wasm/records.json
+            build/wasm/native_records/
+          if-no-files-found: error
+      # The site AFTER the engine: PREVIEW's engine goes into both forms of the page (build.py --engine) -- the page tests
+      # run the REAL engine. If the engine did not build, the site is built without it and the page test that needs
+      # it says so by name (it never passes silently).
+      - name: Build the route builder (the site folder and the one file, with PREVIEW's engine when it built)
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f build/wasm/preview.wasm ]; then ENGINE="--engine build/wasm"; else ENGINE=""; fi
+          python3 tools/route_maker/build.py --out build/route_maker_site --describe build/test/shulib_route_maker $ENGINE
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: route-builder
+          path: build/route_maker_site
+          if-no-files-found: error
+      # The test FILES, expanded by bash (every row runs bash): Node 20 takes a directory but not a glob, Node 22's
+      # positional arguments are globs -- a list of files means the same to both.
+      - name: The route builder's model (node --test)
+        if: ${{ !cancelled() }}
+        run: node --test tools/route_maker/test/*.test.mjs
+
+  route-builder-browsers:
+    needs: route-builder
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, browser: chromium }
+          - { os: ubuntu-24.04, browser: firefox }
+          - { os: ubuntu-24.04-arm, browser: chromium }
+          - { os: ubuntu-24.04-arm, browser: firefox }
+          - { os: windows-latest, browser: msedge }
+          - { os: windows-latest, browser: chrome }
+          - { os: windows-latest, browser: firefox }
+          - { os: windows-latest, browser: chromium }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: CR1 -- the route builder's own files checked out LF (the scoped .gitattributes)
+        run: |
+          for f in test/goldens/route_maker/gl0_empty.cpp tools/route_maker/src/model/export.mjs; do
+            if grep -q $'\r' "$f"; then
+              echo "::error::$f was checked out with CRLF: a scoped .gitattributes is missing or broken (W11)"
+              exit 1
+            fi
+          done
+          echo "the route builder's files are LF on ${{ matrix.os }}"
+      - name: The route builder's model on this OS (paths, line endings)
+        if: ${{ !cancelled() }}
+        run: node --test tools/route_maker/test/*.test.mjs
+      - name: tools/upload_auton.py against fake make and pros on this OS (RMP1-F D5)
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then python tools/upload_auton.py self-test; else python3 tools/upload_auton.py self-test; fi
+      - name: tools/route_builder.py (the route builder on the team laptop, Send to robot) against a stand-in checkout (RMP1-I)
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then python tools/route_builder.py self-test; else python3 tools/route_builder.py self-test; fi
+      - id: site
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          name: route-builder
+          path: build/route_maker_site
+      - id: engine
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          name: route-builder-engine
+          path: build/wasm
+      - name: The preview engine under this OS's Node (WG3 -- the Linux job's records, byte for byte)
+        if: ${{ !cancelled() && steps.site.outcome == 'success' && steps.engine.outcome == 'success' }}
+        env:
+          ROUTE_MAKER_WASM: build/wasm
+          ROUTE_MAKER_WASM_RECORDS: build/wasm/records.json
+        run: node --test tools/route_maker/test/wasm/*.test.mjs
+      - id: npm
+        name: The tests' one dev dependency (Playwright, pinned)
+        if: ${{ !cancelled() }}
+        working-directory: tools/route_maker
+        run: npm ci --no-audit --no-fund
+      - id: browser
+        name: Playwright's own browser (the msedge and chrome rows use the runner's)
+        if: ${{ !cancelled() && (matrix.browser == 'chromium' || matrix.browser == 'firefox') }}
+        working-directory: tools/route_maker
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: The preview engine in ${{ matrix.browser }} on ${{ matrix.os }} (WG3, its own step -- read on its own)
+        if: >-
+          ${{ !cancelled() && steps.site.outcome == 'success' && steps.engine.outcome == 'success'
+          && steps.npm.outcome == 'success' && steps.browser.outcome != 'failure' }}
+        env:
+          ROUTE_MAKER_BROWSER: ${{ matrix.browser }}
+          ROUTE_MAKER_WASM: build/wasm
+          ROUTE_MAKER_WASM_RECORDS: build/wasm/records.json
+        run: node --test tools/route_maker/test/page/engine.test.mjs
+      - name: The page in ${{ matrix.browser }} on ${{ matrix.os }}
+        if: >-
+          ${{ !cancelled() && steps.site.outcome == 'success' && steps.npm.outcome == 'success'
+          && steps.browser.outcome != 'failure' }}
+        env:
+          ROUTE_MAKER_BROWSER: ${{ matrix.browser }}
+          ROUTE_MAKER_SHOTS: build/route_maker_shots
+          ROUTE_MAKER_NATIVE_RECORDS: build/wasm/native_records
+        run: node --test tools/route_maker/test/page/*.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: route-builder-shots-${{ matrix.os }}-${{ matrix.browser }}
+          path: build/route_maker_shots
+          if-no-files-found: ignore

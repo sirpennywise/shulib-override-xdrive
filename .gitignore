@@ -1,0 +1,32 @@
+# Compiled Object files
+*.o
+*.obj
+
+# Executables
+*.bin
+*.elf
+
+# PROS
+bin/
+.vscode/*
+!.vscode/tasks.json
+.cache/
+compile_commands.json
+temp.log
+temp.errors
+*.ini
+.d/
+
+# Host-test build dir + agent/editor config
+build/
+.claude/
+
+# Tool output
+graphify-out/
+# Python bytecode from tools/
+__pycache__/
+*.pyc
+
+# Documentation site build artifacts (tools/prepare_site.py + mkdocs)
+site/
+site_src/

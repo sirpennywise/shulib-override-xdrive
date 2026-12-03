@@ -1,0 +1,146 @@
+{
+    // The team's buttons: Terminal -> Run Task -> one of these. "Open the route builder" opens this folder's route
+    // builder in the browser, where Send to robot is one button (tools/route_builder.py; the terminal keeps it running,
+    // Ctrl+C stops it). The two "Upload routes" build the Auton Tester for that robot, upload it to slot 6 and say plainly
+    // whether it worked (tools/upload_auton.py). "Upload everything" puts all six programs on that robot, each in its
+    // slot. "Upload a program to a robot" asks which robot and which program. "What is on White Bot" (or Black Bot) lists
+    // what is in each of the brain's slots against what should be there, read-only (tools/route_builder.py robot one).
+    // White Bot is robot one (ROBOT=one), Black Bot robot two (ROBOT=tank): the labels say both, the args stay one/two.
+    // Plug the BRAIN in by USB. (Not the PROS extension's own Upload button: it builds the bench bot's test program
+    // into slot 5, not White Bot's.)
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Open the route builder",
+            "type": "shell",
+            "command": "python3",
+            "windows": { "command": "python" },
+            "args": ["tools/route_builder.py"],
+            "isBackground": true,
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "Upload routes to White Bot (robot one)",
+            "type": "shell",
+            "command": "python3",
+            "windows": { "command": "python" },
+            "args": ["tools/upload_auton.py", "one"],
+            "group": { "kind": "build", "isDefault": true },
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "Upload routes to Black Bot (robot two)",
+            "type": "shell",
+            "command": "python3",
+            "windows": { "command": "python" },
+            "args": ["tools/upload_auton.py", "two"],
+            "group": "build",
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "Upload everything to White Bot (robot one)",
+            "type": "shell",
+            "command": "python3",
+            "windows": { "command": "python" },
+            "args": ["tools/upload_auton.py", "one", "all"],
+            "group": "build",
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "Upload everything to Black Bot (robot two)",
+            "type": "shell",
+            "command": "python3",
+            "windows": { "command": "python" },
+            "args": ["tools/upload_auton.py", "two", "all"],
+            "group": "build",
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "Upload a program to a robot",
+            "type": "shell",
+            "command": "python3",
+            "windows": { "command": "python" },
+            "args": ["tools/upload_auton.py", "${input:robot}", "${input:program}"],
+            "group": "build",
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "What is on White Bot (robot one)",
+            "type": "shell",
+            "command": "python3",
+            "windows": { "command": "python" },
+            "args": ["tools/route_builder.py", "robot", "one"],
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "What is on Black Bot (robot two)",
+            "type": "shell",
+            "command": "python3",
+            "windows": { "command": "python" },
+            "args": ["tools/route_builder.py", "robot", "two"],
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+            "problemMatcher": []
+        }
+    ],
+    "inputs": [
+        {
+            "id": "robot",
+            "type": "pickString",
+            "description": "Which robot is plugged in?",
+            "options": [
+                {
+                    "label": "White Bot (robot one)",
+                    "value": "one"
+                },
+                {
+                    "label": "Black Bot (robot two)",
+                    "value": "two"
+                }
+            ],
+            "default": "one"
+        },
+        {
+            "id": "program",
+            "type": "pickString",
+            "description": "Which program?",
+            "options": [
+                {
+                    "label": "Drive (slot 1) — the driver controls",
+                    "value": "drive"
+                },
+                {
+                    "label": "Competition (slot 2) — the match program",
+                    "value": "competition"
+                },
+                {
+                    "label": "Auton Tester (slot 6) — test a route",
+                    "value": "tester"
+                },
+                {
+                    "label": "Bench Tests (slot 3)",
+                    "value": "bench"
+                },
+                {
+                    "label": "Calibrate (slot 4)",
+                    "value": "calibrate"
+                },
+                {
+                    "label": "Tune (slot 7)",
+                    "value": "tune"
+                },
+                {
+                    "label": "ALL SIX",
+                    "value": "all"
+                }
+            ],
+            "default": "drive"
+        }
+    ]
+}
