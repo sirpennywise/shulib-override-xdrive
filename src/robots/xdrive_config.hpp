@@ -71,7 +71,7 @@ inline constexpr config::RobotConfig kInventedXDrive{
                    .xdrive = {.ports = {-1, -11, -12, -2},  // signs from drive test 2026-12-02
                               .cartridge = hal::MotorCartridge::Green,  // MEASURE: check cartridges
                               .imuPort = 10,
-                              .driveRadius = units::Length{7.0}}},  // MEASURE: centre to wheel, in
+                              .driveRadius = units::Length{8.8}}},  // measured 2026-12-02: centre to wheel, in
     .odometry = {.kind = config::OdometryKind::TrackingWheels,
                  // Vertical (forward-rolling) wheel: V5 Rotation sensor on port 20.
                  .wheels = {.forward = {.port = 20,
