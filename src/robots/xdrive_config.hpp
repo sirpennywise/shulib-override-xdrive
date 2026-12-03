@@ -76,12 +76,18 @@ inline constexpr config::RobotConfig kInventedXDrive{
     .odometry = {.kind = config::OdometryKind::TrackingWheels,
                  // Vertical (forward-rolling) wheel: V5 Rotation sensor on port 20.
                  .wheels = {.forward = {.port = 20,
-                                        .wheelDiameter = units::Length{2.75},  // 2.75 in tracking wheel
-                                        .offset = units::Length{-0.61}},  // measured 2026-12-02 (offset tool, avg of 2 runs), +LEFT
+                                        // 2.75 in wheel; EFFECTIVE diameter from the push test
+                                        // (48 in pushed, 46.73 read): 2.75 x 48 / 46.73
+                                        .wheelDiameter = units::Length{2.825},
+                                        // offset tool -0.61 (measured assuming 2.75), x 2.825/2.75
+                                        .offset = units::Length{-0.63}},  // +LEFT
                             // Horizontal (sideways-rolling) wheel: Optical Shaft Encoder on A/B.
                             .lateral = {.port = hal::kAdiPodStandInPort,
-                                        .wheelDiameter = units::Length{2.75},  // 2.75 in tracking wheel
-                                        .offset = units::Length{5.86}}}},  // measured 2026-12-02 (offset tool), +FORWARD
+                                        // 2.75 in wheel; EFFECTIVE diameter from the push test
+                                        // (24 in pushed, 23.27 read): 2.75 x 24 / 23.27
+                                        .wheelDiameter = units::Length{2.836},
+                                        // offset tool 5.86 (measured assuming 2.75), x 2.836/2.75
+                                        .offset = units::Length{6.04}}}},  // +FORWARD
     .sensors = {.gps = {.present = false},
                 .walls = {.left = {.port = 19}, .right = {.port = 17}}},  // mounts UNSET until measured
 };
