@@ -76,7 +76,7 @@ inline constexpr config::RobotConfig kInventedXDrive{
                  // Vertical (forward-rolling) wheel: V5 Rotation sensor on port 20.
                  .wheels = {.forward = {.port = 20,
                                         .wheelDiameter = units::Length{2.75},  // 2.75 in tracking wheel
-                                        .offset = units::Length{-3.0}},  // MEASURE: +LEFT of centre, in
+                                        .offset = units::Length{-0.63}},  // measured 2026-12-02 (offset tool), +LEFT
                             // Horizontal (sideways-rolling) wheel: Optical Shaft Encoder on A/B.
                             .lateral = {.port = hal::kAdiPodStandInPort,
                                         .wheelDiameter = units::Length{2.75},  // 2.75 in tracking wheel
