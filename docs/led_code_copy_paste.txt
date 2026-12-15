@@ -1,0 +1,457 @@
+V5 ADDRESSABLE LED CODE -- copy-and-paste file
+Goes with the guide "V5 addressable LED guide (PROS)". Each section says where its code goes.
+Copy everything between a section's header and the next header.
+
+  PROS projects:     Sections 1 and 2 (required), 3 (optional tuning), 4 (optional extra effects)
+  VEXcode projects:  Section 5 (plus vex_addrled.h, downloaded from github.com/jpearman/V5_addr_led_demo)
+
+====================================================================================================
+ SECTION 1: PROS -- leds.hpp
+ New file: include/leds.hpp  (paste the whole section)
+====================================================================================================
+
+#pragma once
+// leds.hpp -- addressable LED strip (5 V WS2812B / SK6812 "RGBIC") on a V5 3-wire port, for PROS 4.
+// Brain-screen colour picker, controller on/off, a moving "chase", and a flash on a hard hit (IMU).
+
+#include <cmath>
+#include <cstdint>
+
+#include "pros/adi.hpp"
+#include "pros/imu.hpp"
+#include "pros/screen.hpp"
+
+namespace leds {
+
+// ===================== SETTINGS: change these =====================
+inline constexpr std::uint8_t kPort = 'C';         // 3-wire port the strip's data wire is on ('A'-'H')
+inline constexpr std::uint32_t kCount = 64;        // LEDs on the strip (one port drives about 64 at most)
+inline constexpr std::uint32_t kBrightness = 64;   // 0-255; keep low: the 3-wire ports share a small 5 V supply
+
+inline constexpr std::uint32_t kChaseRun = 4;      // chase: LEDs on in each block, and off in each gap
+inline constexpr std::uint32_t kChaseStepMs = 100; // chase: ms per one-LED move (smaller = faster)
+
+inline constexpr double kHitG = 1.5;               // hit: sideways acceleration (in g) that counts as a hit
+inline constexpr std::uint32_t kHitFlashMs = 600;  // hit: how long the flash lasts
+inline constexpr std::uint32_t kHitBlinkMs = 100;  // hit: on/off time of each blink in the flash
+inline constexpr std::uint32_t kHitCooldownMs = 1000; // hit: ignore new hits for this long after one
+inline constexpr std::uint32_t kHitColour = 0xFF0000; // hit: flash colour (0xRRGGBB)
+
+enum class Mode { Solid, Chase };
+struct Choice {
+    std::uint32_t colour;  // 0xRRGGBB at full brightness
+    Mode mode;
+};
+// The colours offered: one square on the brain screen each, in this order.
+inline constexpr Choice kChoices[] = {
+    {0xFF0000, Mode::Solid},  // red
+    {0x00FF00, Mode::Solid},  // green
+    {0x0000FF, Mode::Solid},  // blue
+    {0xFFFF00, Mode::Solid},  // yellow
+    {0xFF00FF, Mode::Solid},  // purple
+    {0xFF00FF, Mode::Chase},  // purple chase
+};
+inline constexpr int kChoiceCount = static_cast<int>(sizeof kChoices / sizeof kChoices[0]);
+// ==================================================================
+
+/// `rgb` scaled down to kBrightness.
+constexpr std::uint32_t dim(std::uint32_t rgb) {
+    const std::uint32_t r = ((rgb >> 16) & 0xFF) * kBrightness / 255;
+    const std::uint32_t g = ((rgb >> 8) & 0xFF) * kBrightness / 255;
+    const std::uint32_t b = (rgb & 0xFF) * kBrightness / 255;
+    return (r << 16) | (g << 8) | b;
+}
+
+/// The strip: what it shows, and the animation. Call update() every loop.
+class Strip {
+public:
+    Strip() : led_(kPort, kCount) { led_.clear_all(); }
+
+    void select(int i) {  // show choice i (and turn the strip on)
+        if (i < 0 || i >= kChoiceCount) return;
+        choice_ = i;
+        on_ = true;
+        step_ = 0;
+        dirty_ = true;
+    }
+    void toggle() { on_ = !on_; dirty_ = true; }   // on/off, keeping the colour
+    void next() { select((choice_ + 1) % kChoiceCount); }
+    void prev() { select((choice_ + kChoiceCount - 1) % kChoiceCount); }
+    void hit(std::uint32_t nowMs) { flashStartMs_ = nowMs; flashing_ = true; }
+
+    int choice() const { return choice_; }
+    bool on() const { return on_; }
+
+    void update(std::uint32_t nowMs) {
+        if (flashing_) {  // a hit flash wins over everything else
+            const std::uint32_t t = nowMs - flashStartMs_;
+            if (t < kHitFlashMs) {
+                const bool lit = (t / kHitBlinkMs) % 2 == 0;
+                led_.set_all(lit ? dim(kHitColour) : 0);
+                return;
+            }
+            flashing_ = false;
+            dirty_ = true;  // put the normal look back
+        }
+        if (!on_) {
+            if (dirty_) { led_.clear_all(); dirty_ = false; }
+            return;
+        }
+        const Choice& c = kChoices[choice_];
+        if (c.mode == Mode::Solid) {
+            if (dirty_) { led_.set_all(dim(c.colour)); dirty_ = false; }
+            return;
+        }
+        // Chase: kChaseRun on, kChaseRun off, moving one LED every kChaseStepMs.
+        if (dirty_ || nowMs - lastStepMs_ >= kChaseStepMs) {
+            if (!dirty_) ++step_;
+            lastStepMs_ = nowMs;
+            dirty_ = false;
+            const std::uint32_t period = 2 * kChaseRun;
+            for (std::uint32_t i = 0; i < kCount; ++i) {
+                const std::uint32_t phase = (i + period - step_ % period) % period;
+                led_[i] = phase < kChaseRun ? dim(c.colour) : 0;
+            }
+            led_.update();
+        }
+    }
+
+private:
+    pros::adi::Led led_;
+    int choice_ = 0;
+    bool on_ = false;
+    bool dirty_ = true;
+    std::uint32_t step_ = 0, lastStepMs_ = 0;
+    bool flashing_ = false;
+    std::uint32_t flashStartMs_ = 0;
+};
+
+/// Colour squares along the bottom of the brain screen; a tap picks one, a tap on the lit one turns off.
+class ScreenPicker {
+public:
+    static constexpr int kY0 = 182, kY1 = 232, kX0 = 8, kW = 70, kGap = 8;
+
+    explicit ScreenPicker(Strip& strip) : strip_(strip) {
+        lastRelease_ = pros::screen::touch_status().release_count;
+        draw();
+    }
+
+    void poll() {  // call every loop
+        const pros::screen_touch_status_s_t t = pros::screen::touch_status();
+        if (t.touch_status != pros::E_TOUCH_ERROR && t.release_count != lastRelease_) {
+            lastRelease_ = t.release_count;
+            const int i = hit(t.x, t.y);
+            if (i >= 0) {
+                if (strip_.on() && strip_.choice() == i) strip_.toggle();
+                else strip_.select(i);
+            }
+        }
+        if (strip_.on() != drawnOn_ || strip_.choice() != drawnChoice_) draw();  // the controller changed it
+    }
+
+private:
+    static int hit(int x, int y) {
+        if (y < kY0 || y > kY1) return -1;
+        for (int i = 0; i < kChoiceCount; ++i) {
+            const int x0 = kX0 + i * (kW + kGap);
+            if (x >= x0 && x <= x0 + kW) return i;
+        }
+        return -1;
+    }
+    void draw() {
+        drawnOn_ = strip_.on();
+        drawnChoice_ = strip_.choice();
+        for (int i = 0; i < kChoiceCount; ++i) {
+            const int x0 = kX0 + i * (kW + kGap);
+            const bool lit = drawnOn_ && i == drawnChoice_;
+            pros::screen::set_pen(lit ? 0xFFFFFFu : 0x000000u);  // white frame on the lit one
+            pros::screen::fill_rect(x0 - 3, kY0 - 3, x0 + kW + 3, kY1 + 3);
+            pros::screen::set_pen(kChoices[i].colour);
+            pros::screen::fill_rect(x0, kY0, x0 + kW, kY1);
+            if (kChoices[i].mode == Mode::Chase) {  // stripes mark the moving one
+                pros::screen::set_pen(0x000000u);
+                for (int k = 1; k < 8; k += 2) {
+                    pros::screen::fill_rect(x0 + k * kW / 8, kY0, x0 + (k + 1) * kW / 8 - 1, kY1);
+                }
+            }
+        }
+    }
+
+    Strip& strip_;
+    std::int32_t lastRelease_ = 0;
+    bool drawnOn_ = false;
+    int drawnChoice_ = -1;
+};
+
+/// A hard hit or hard stop: the IMU's sideways acceleration above kHitG. Call check() every loop.
+class HitDetector {
+public:
+    explicit HitDetector(pros::Imu& imu) : imu_(imu) {}
+
+    bool check(std::uint32_t nowMs) {
+        if (imu_.is_calibrating()) return false;
+        const pros::imu_accel_s_t a = imu_.get_accel();  // in g; z includes gravity, so it is left out
+        if (!std::isfinite(a.x) || !std::isfinite(a.y)) return false;  // IMU missing or not ready
+        lastG_ = std::sqrt(a.x * a.x + a.y * a.y);
+        if (lastG_ >= kHitG && nowMs - lastHitMs_ >= kHitCooldownMs) {
+            lastHitMs_ = nowMs;
+            return true;
+        }
+        return false;
+    }
+    double lastG() const { return lastG_; }  // the last reading, for tuning kHitG
+
+private:
+    pros::Imu& imu_;
+    std::uint32_t lastHitMs_ = 0;
+    double lastG_ = 0.0;
+};
+
+}  // namespace leds
+
+====================================================================================================
+ SECTION 2: PROS -- main.cpp
+ File: src/main.cpp  (whole file for a new project; in an existing one copy the marked LED/IMU lines)
+====================================================================================================
+
+#include "main.h"
+#include "leds.hpp"
+
+pros::Controller master(pros::E_CONTROLLER_MASTER);
+pros::Imu imu(10);  // the IMU's smart port
+
+void initialize() {
+    imu.reset(true);  // calibrate the IMU (about 2 s; keep the robot still)
+}
+
+void disabled() {}
+void competition_initialize() {}
+void autonomous() {}
+
+void opcontrol() {
+    leds::Strip strip;
+    leds::ScreenPicker picker(strip);
+    leds::HitDetector hits(imu);
+
+    while (true) {
+        const std::uint32_t now = pros::millis();
+
+        // Controller: X = LEDs on/off, RIGHT / LEFT arrows = next / previous colour.
+        if (master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_X)) strip.toggle();
+        if (master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_RIGHT)) strip.next();
+        if (master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_LEFT)) strip.prev();
+
+        picker.poll();                         // brain-screen taps
+        if (hits.check(now)) strip.hit(now);   // hard hit -> flash
+        strip.update(now);                     // draw the LEDs
+
+        // ... your drive code goes here ...
+
+        pros::delay(20);
+    }
+}
+
+====================================================================================================
+ SECTION 3: PROS -- hit tuning (optional)
+ Inside the while loop in opcontrol(), right after the hits.check(now) line. Remove when done.
+====================================================================================================
+
+static double peak = 0;
+static std::uint32_t lastPrint = 0;
+if (hits.lastG() > peak) peak = hits.lastG();
+if (master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_Y)) peak = 0;
+if (now - lastPrint >= 100) {               // the controller screen takes ~10 updates a second
+    lastPrint = now;
+    master.print(0, 0, "peak %.2f g   ", peak);
+}
+
+====================================================================================================
+ SECTION 4a: PROS -- extra effects: mode list
+ In leds.hpp: REPLACE the line  enum class Mode { Solid, Chase };
+====================================================================================================
+
+enum class Mode { Solid, Chase, Rainbow, Breathe };
+
+====================================================================================================
+ SECTION 4b: PROS -- extra effects: helpers
+ In leds.hpp: ADD right after the dim() function
+====================================================================================================
+
+/// A fully saturated colour around the colour wheel: 0 = red, 120 = green, 240 = blue.
+constexpr std::uint32_t hue(std::uint32_t h) {
+    const std::uint32_t x = (h % 60) * 255 / 60;
+    switch (h / 60 % 6) {
+        case 0: return 0xFF0000 | (x << 8);          // red -> yellow
+        case 1: return ((255 - x) << 16) | 0x00FF00; // yellow -> green
+        case 2: return 0x00FF00 | x;                 // green -> cyan
+        case 3: return ((255 - x) << 8) | 0x0000FF;  // cyan -> blue
+        case 4: return (x << 16) | 0x0000FF;         // blue -> purple
+        default: return 0xFF0000 | (255 - x);        // purple -> red
+    }
+}
+/// `rgb` with each part scaled by k / 255.
+constexpr std::uint32_t scale(std::uint32_t rgb, std::uint32_t k) {
+    return ((((rgb >> 16) & 0xFF) * k / 255) << 16) | ((((rgb >> 8) & 0xFF) * k / 255) << 8) | ((rgb & 0xFF) * k / 255);
+}
+
+====================================================================================================
+ SECTION 4c: PROS -- extra effects: drawing
+ In leds.hpp, Strip::update(): REPLACE the line  led_[i] = phase < kChaseRun ? dim(c.colour) : 0;
+====================================================================================================
+
+if (c.mode == Mode::Rainbow) {
+    led_[i] = dim(hue((i * 360 / kCount + step_ * 10) % 360));  // the rainbow slides along
+} else if (c.mode == Mode::Breathe) {
+    const std::uint32_t t = step_ % 40;                          // 40 steps = one breath
+    const std::uint32_t level = t < 20 ? t : 40 - t;             // up, then down
+    led_[i] = dim(scale(c.colour, level * 255 / 20));
+} else {
+    led_[i] = phase < kChaseRun ? dim(c.colour) : 0;             // the chase
+}
+
+====================================================================================================
+ SECTION 4d: PROS -- extra effects: screen squares
+ In leds.hpp: ADD inside kChoices[] (remove two others to keep six squares on screen)
+====================================================================================================
+
+    {0xFFFFFF, Mode::Rainbow},  // rainbow
+    {0x0040FF, Mode::Breathe},  // blue breathing
+
+====================================================================================================
+ SECTION 5: VEXcode V5 C++ (no PROS) -- main.cpp
+ File: src/main.cpp. First put vex_addrled.h (from github.com/jpearman/V5_addr_led_demo) in the include folder.
+ Not compile-tested (no VEXcode SDK was available): expect to fix a small error or two.
+====================================================================================================
+
+#include "vex.h"
+#include "vex_addrled.h"  // from github.com/jpearman/V5_addr_led_demo (MIT)
+#include <cmath>
+
+using namespace vex;
+
+// If your project has robot-config.cpp, it already defines these: delete the three lines.
+brain Brain;
+controller Controller1;
+inertial Inertial(PORT10);  // the IMU's smart port
+
+// ===================== SETTINGS (same meaning as the PROS version) =====================
+const uint32_t kCount = 64;
+const uint32_t kBrightness = 64;
+const uint32_t kChaseRun = 4;
+const uint32_t kChaseStepMs = 100;
+const double kHitG = 1.5;
+const uint32_t kHitFlashMs = 600, kHitBlinkMs = 100, kHitCooldownMs = 1000;
+const uint32_t kHitColour = 0xFF0000;
+struct Choice { uint32_t colour; bool chase; };
+const Choice kChoices[] = {
+    {0xFF0000, false}, {0x00FF00, false}, {0x0000FF, false},
+    {0xFFFF00, false}, {0xFF00FF, false}, {0xFF00FF, true},  // the last one is the chase
+};
+const int kChoiceCount = sizeof kChoices / sizeof kChoices[0];
+const int kY0 = 182, kY1 = 232, kX0 = 8, kW = 70, kGap = 8;  // the screen squares
+// ========================================================================================
+
+uint32_t dim(uint32_t rgb) {
+    uint32_t r = ((rgb >> 16) & 0xFF) * kBrightness / 255;
+    uint32_t g = ((rgb >> 8) & 0xFF) * kBrightness / 255;
+    uint32_t b = (rgb & 0xFF) * kBrightness / 255;
+    return (r << 16) | (g << 8) | b;
+}
+
+void drawSquares(int lit) {  // lit = the framed square, or -1
+    for (int i = 0; i < kChoiceCount; ++i) {
+        int x0 = kX0 + i * (kW + kGap);
+        color frame = (i == lit) ? color(0xFFFFFF) : color(0x000000);
+        Brain.Screen.setPenColor(frame);
+        Brain.Screen.setFillColor(frame);
+        Brain.Screen.drawRectangle(x0 - 3, kY0 - 3, kW + 6, kY1 - kY0 + 6);
+        Brain.Screen.setPenColor(color(kChoices[i].colour));
+        Brain.Screen.setFillColor(color(kChoices[i].colour));
+        Brain.Screen.drawRectangle(x0, kY0, kW, kY1 - kY0);
+    }
+}
+
+int squareAt(int x, int y) {
+    if (y < kY0 || y > kY1) return -1;
+    for (int i = 0; i < kChoiceCount; ++i) {
+        int x0 = kX0 + i * (kW + kGap);
+        if (x >= x0 && x <= x0 + kW) return i;
+    }
+    return -1;
+}
+
+int main() {
+    Inertial.calibrate();  // about 2 s: keep the robot still
+    while (Inertial.isCalibrating()) wait(50, msec);
+
+    addressable_led strip(Brain.ThreeWirePort.C, kCount);
+    strip.clear();
+    static uint32_t pixels[addressable_led::MAX_LEDS];
+
+    int choice = 0, drawn = -2, touchX = 0, touchY = 0;
+    bool on = false, dirty = true, flashing = false;
+    bool wasTouching = false, wasX = false, wasRight = false, wasLeft = false;
+    uint32_t step = 0, lastStep = 0, flashStart = 0, lastHit = 0;
+
+    while (true) {
+        uint32_t now = timer::system();
+
+        // Controller: X = on/off, RIGHT / LEFT = next / previous colour (act on the press only).
+        bool x = Controller1.ButtonX.pressing();
+        bool right = Controller1.ButtonRight.pressing();
+        bool left = Controller1.ButtonLeft.pressing();
+        if (x && !wasX) { on = !on; dirty = true; }
+        if (right && !wasRight) { choice = (choice + 1) % kChoiceCount; on = true; step = 0; dirty = true; }
+        if (left && !wasLeft) { choice = (choice + kChoiceCount - 1) % kChoiceCount; on = true; step = 0; dirty = true; }
+        wasX = x; wasRight = right; wasLeft = left;
+
+        // Screen: act when the finger lifts, on the square it was on.
+        bool touching = Brain.Screen.pressing();
+        if (touching) { touchX = Brain.Screen.xPosition(); touchY = Brain.Screen.yPosition(); }
+        if (!touching && wasTouching) {
+            int i = squareAt(touchX, touchY);
+            if (i >= 0) {
+                if (on && i == choice) on = false;
+                else { choice = i; on = true; step = 0; }
+                dirty = true;
+            }
+        }
+        wasTouching = touching;
+        int want = on ? choice : -1;
+        if (want != drawn) { drawSquares(want); drawn = want; }
+
+        // IMU: a hard hit or stop starts the flash.
+        double ax = Inertial.acceleration(xaxis), ay = Inertial.acceleration(yaxis);
+        if (std::sqrt(ax * ax + ay * ay) >= kHitG && now - lastHit >= kHitCooldownMs) {
+            lastHit = now; flashStart = now; flashing = true;
+        }
+
+        // LEDs
+        if (flashing) {
+            uint32_t t = now - flashStart;
+            if (t < kHitFlashMs) strip.clear(color((t / kHitBlinkMs) % 2 == 0 ? dim(kHitColour) : 0));
+            else { flashing = false; dirty = true; }
+        }
+        if (!flashing) {
+            const Choice& c = kChoices[choice];
+            if (!on) {
+                if (dirty) { strip.clear(); dirty = false; }
+            } else if (!c.chase) {
+                if (dirty) { strip.clear(color(dim(c.colour))); dirty = false; }
+            } else if (dirty || now - lastStep >= kChaseStepMs) {
+                if (!dirty) ++step;
+                lastStep = now; dirty = false;
+                uint32_t period = 2 * kChaseRun;
+                for (uint32_t i = 0; i < kCount; ++i) {
+                    uint32_t phase = (i + period - step % period) % period;
+                    pixels[i] = phase < kChaseRun ? dim(c.colour) : 0;
+                }
+                strip.set(pixels, 0, kCount, 0);
+            }
+        }
+
+        // ... your drive code goes here ...
+
+        wait(20, msec);
+    }
+}

@@ -40,6 +40,9 @@
 // printText(); only a literal "%s" reaches a PROS print.
 
 #include "programs/xdrive_program.hpp"
+#include "programs/xdrive_auton.hpp"
+#include "programs/xdrive_tune.hpp"
+#include "programs/xdrive_wheel_cal.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -47,12 +50,14 @@
 #include <optional>
 #include <string_view>
 
+#include "pros/adi.hpp"
 #include "pros/misc.h"
 #include "pros/rtos.hpp"
 #include "pros/screen.h"
 
 #include "common/driver_heading.hpp"
 #include "common/fault_latch_hook.hpp"
+#include "common/led_picker.hpp"
 #include "common/screen_text.hpp"
 #include "robots/xdrive_config.hpp"
 #include "shulib/calibration/calibrate_panel.hpp"
@@ -84,17 +89,87 @@ using calibration::kSmallCols;
 using calibration::TextSize;
 
 // ═══ DRIVER CONTROL — the choices this program makes ═════════════════════════════════
-/// The driver's feel: the library's DEFAULT profile — ArcadeBody, deadband 0.05 continuous, no
-/// expo, no slew (every number PROVISIONAL, A4 register HA-112; no driver has felt it). An X-drive
-/// is where field-centric earns its keep, and it stays OFF anyway: the first run of a drivetrain
-/// must not also be the first run of a frame rotation (the G1 Part 2 brief's ruling M5).
-constexpr teleop::DriverProfile kProfile{};
+/// The driver's feel: the library's default shaping — deadband 0.05 continuous, no expo, no slew
+/// (PROVISIONAL, A4 register HA-112) — in ArcadeField: DRIVER-RELATIVE controls (2026-12-14, the
+/// team's request; the drivetrain has run, so ruling M5's "not on its first run" is met). The left
+/// stick moves the robot AWAY from / TOWARD / LEFT / RIGHT of the driver whichever way the robot
+/// faces; the right stick still turns it. "Away" is the way the robot faced when driving first
+/// started this boot (runXdrive() zeroes it on the first tick with a trusted heading); Y re-zeroes
+/// it to the way the robot faces now. If the heading stops being trustworthy (the IMU lost), the
+/// library falls back to ROBOT-relative controls and STAYS there until Y (field_centric.hpp); the
+/// brain screen says which. Guide: team-notes/xdrive-driver-relative-controls.md.
+constexpr teleop::DriverProfile kProfile{.mode = teleop::DriveMode::ArcadeField};
+/// X toggles between kProfile ("Heading Mode", on at boot) and this one ("Default Mode"): the same
+/// shaping, ROBOT-relative (left stick forward = the way the robot faces).
+constexpr teleop::DriverProfile kDefaultProfile{.mode = teleop::DriveMode::ArcadeBody};
+static_assert(kDefaultProfile.forward.deadband == kProfile.forward.deadband
+                  && kDefaultProfile.slew.ratePerSecond == kProfile.slew.ratePerSecond,
+              "the two modes must differ ONLY in the frame");
+
+/// The controller's three rows, SHARED (2026-12-14): the fault display keeps rows 0 and 1 (status,
+/// first fault); row 2, its battery row, now shows the drive mode ("Heading Mode" / "Default
+/// Mode"). It also PACES the writes: the controller drops text sent within ~50 ms of the last, so
+/// each row's latest text is kept and at most one row goes out every 60 ms (the dirty rows in
+/// turn). Row 2 is re-sent every 2 s, in case a write was lost or the controller reconnected.
+class SharedControllerLines final : public hal::ILineDisplay {
+public:
+    explicit SharedControllerLines(hal::ILineDisplay& lcd) noexcept : lcd_{lcd} {}
+    /// The fault display's writes: rows 0 and 1 kept, its battery row dropped (row 2 is the mode's).
+    void setLine(int row, std::string_view text) override {
+        if (row == 0 || row == 1) {
+            set(row, text);
+        }
+    }
+    void setMode(std::string_view text) { set(2, text); }
+    /// Send at most one changed row; call every tick.
+    void flush(std::uint32_t nowMs) {
+        if (nowMs - lastWriteMs_ < 60) {
+            return;
+        }
+        if (nowMs - lastModeMs_ >= 2000) {
+            lastModeMs_ = nowMs;
+            dirty_[2] = true;
+        }
+        for (int k = 0; k < kRows; ++k) {
+            const int row = (next_ + k) % kRows;
+            if (dirty_[row]) {
+                dirty_[row] = false;
+                lcd_.setLine(row, std::string_view{text_[row]});
+                lastWriteMs_ = nowMs;
+                next_ = (row + 1) % kRows;
+                return;
+            }
+        }
+    }
+
+private:
+    void set(int row, std::string_view text) {
+        char buf[kCols + 1];
+        const std::size_t n = text.size() < static_cast<std::size_t>(kCols) ? text.size() : kCols;
+        for (std::size_t i = 0; i < n; ++i) {
+            buf[i] = text[i];
+        }
+        buf[n] = '\0';
+        if (std::string_view{buf} != std::string_view{text_[row]}) {
+            for (std::size_t i = 0; i <= n; ++i) {
+                text_[row][i] = buf[i];
+            }
+            dirty_[row] = true;
+        }
+    }
+    hal::ILineDisplay& lcd_;
+    char text_[kRows][kCols + 1]{};
+    bool dirty_[kRows]{};
+    int next_ = 0;
+    std::uint32_t lastWriteMs_ = 0;
+    std::uint32_t lastModeMs_ = 0;
+};
 /// The loop's configuration, built ONCE, here, and handed to runDriverControl exactly as it is —
 /// so the checks below read what the loop RECEIVES, not a copy of it: a field changed or dropped
 /// HERE fails the build. (What they cannot see: runXdrive() passing some other config instead of
 /// this one — keep the call passing kLoopConfig by name.) It carries:
 ///  * the tick period: the pacer's (ProsTickPacer::kTickMs, HA-32);
-///  * the field-centric re-zero button: `Y`. Harmless in ArcadeBody. Never a shoulder button (the
+///  * the field-centric re-zero button: `Y` ("away from me is the way the robot faces now"). Never a shoulder button (the
 ///    library's own default, L1, was a claw pivot's button on the old robot two — T3), and the button robot
 ///    two's driver file re-zeroes on (src/team/robot_two_driver.hpp's kLoop), so the programs agree;
 ///  * the drive's mode on stick release: Coast (the team lead's ruling for driver control) —
@@ -111,7 +186,7 @@ static_assert(kLoopConfig.rezeroButton != hal::ControllerButton::L1
                   && kLoopConfig.rezeroButton != hal::ControllerButton::R2,
               "the re-zero button may not be a shoulder button");
 
-/// What the driver line says — ArcadeBody, deadband 0.05, no expo, no slew, re-zero Y, release
+/// What the driver line says — ArcadeField, deadband 0.05, no expo, no slew, re-zero Y, release
 /// COAST — checked against the profile and the loop configuration the loop is given, so a change
 /// to either (or to the library's defaults) cannot leave it saying the old words (the check
 /// src/programs/drive_program.cpp makes as driverLineMatchesFeel(), for this program's profile).
@@ -122,12 +197,12 @@ constexpr bool driverLineMatchesProfile() {
             return false;
         }
     }
-    return kProfile.mode == teleop::DriveMode::ArcadeBody && !(kProfile.slew.ratePerSecond > 0.0)
+    return kProfile.mode == teleop::DriveMode::ArcadeField && !(kProfile.slew.ratePerSecond > 0.0)
            && kLoopConfig.releaseBrakeMode == hal::BrakeMode::Coast
            && kLoopConfig.rezeroButton == hal::ControllerButton::Y;
 }
 static_assert(driverLineMatchesProfile(),
-              "kDriverLine names ArcadeBody, deadband 0.05, no expo, no slew, button Y and COAST: "
+              "kDriverLine names ArcadeField, deadband 0.05, no expo, no slew, button Y and COAST: "
               "reword it with the profile");
 
 // ═══ THE SERIAL LINES (TermSink cuts a message at 200 bytes: every literal is checked) ═════
@@ -145,11 +220,11 @@ constexpr std::string_view kAbsentDevicesLine =
     "absent devices (deliberate): tags=ABSENT vision=ABSENT -- no camera adapter exists yet; no "
     "corrector or vision task is wired over an absent source";
 constexpr std::string_view kDriverLine =
-    "driver control: teleop::runDriverControl + DriveShaper, the default profile (ArcadeBody; "
-    "continuous deadband 0.05, no expo, no slew -- HA-112, unfelt); re-zero Y; release COAST";
+    "driver control: teleop::runDriverControl + DriveShaper, DRIVER-RELATIVE (ArcadeField; "
+    "continuous deadband 0.05, no expo, no slew -- HA-112); re-zero Y; release COAST";
 constexpr std::string_view kOpcontrolLive =
-    "opcontrol(): teleop drive loop live (teleop::runDriverControl, DriveShaper default profile "
-    "ArcadeBody, release COAST; HA-112, unfelt)";
+    "opcontrol(): teleop drive loop live (teleop::runDriverControl, DriveShaper DRIVER-RELATIVE "
+    "ArcadeField, re-zero Y, release COAST; HA-112)";
 constexpr std::string_view kAutonomousLine =
     "autonomous(): NO motion here, ever -- autonomous routines run only in the competition "
     "program's autonomous() (the team lead's ruling, 2026-09-25)";
@@ -190,13 +265,22 @@ struct XDriveState {
     // The provider BEFORE the robot: the robot borrows the provider's devices, so it is destroyed
     // first (reverse declaration order); the displays after the robot, whose latch they read.
     std::optional<hal::pros::ProsDeviceProvider> devices{};
+    // The auton's pacer chain (xdrive_auton.hpp, 2026-12-14): Chassis -> guard -> abort -> the
+    // provider's pacer. Built BEFORE the robot, which keeps a reference to the guard.
+    std::optional<xauton::AbortPacer> abort{};
+    std::optional<sequence::RunGuard> guard{};
     std::optional<robot::Robot> robot{};
     // The program's OWN controller and controller screen: the provider supplies neither.
     std::optional<hal::pros::ProsController> master{};
     std::optional<hal::pros::ProsLineDisplay> lcd{};
+    std::optional<SharedControllerLines> lines{};  // the fault display's rows 0-1 + the drive mode on row 2
     std::optional<diag::ControllerFaultDisplay> faultDisplay{};
     // One driver, one shaper, held across opcontrol() calls.
     teleop::DriveShaper shaper{kProfile};
+    // True once the driver-relative zero has been taken (the first trusted heading this boot).
+    bool driverZeroSet = false;
+    // Heading Mode (driver-relative, kProfile) or Default Mode (robot-relative): X toggles it.
+    bool headingMode = true;
     char portMap[diag::kMaxPortMapBytes]{};
     char refusal[192]{};
 };
@@ -269,9 +353,13 @@ void xdriveInitialize(const char* variantBeacon, const char* competitionStatusBi
             refuse(verdict.why);
             return;
         }
-        st.robot.emplace(kInventedXDrive, *st.devices);
+        st.abort.emplace(st.devices->pacer());
+        st.guard.emplace(*st.abort);
+        st.robot.emplace(kInventedXDrive, *st.devices, robot::BuildOptions{.pacer = &*st.guard});
     } catch (const PreconditionError& e) {
         st.robot.reset();
+        st.guard.reset();
+        st.abort.reset();
         st.devices.reset();
         refuse(e.what());
         return;
@@ -280,8 +368,10 @@ void xdriveInitialize(const char* variantBeacon, const char* competitionStatusBi
     hal::ITelemetrySink& log = st.devices->telemetry();
     attachFaultLatch(&r.faults());  // a precondition after boot latches FaultCode::Precondition
     st.master.emplace(hal::pros::ControllerId::Master);
+    st.abort->attach(*st.guard, *st.master);
     st.lcd.emplace();
-    st.faultDisplay.emplace(*st.lcd, r.faults(), r.context().battery());
+    st.lines.emplace(*st.lcd);
+    st.faultDisplay.emplace(*st.lines, r.faults(), r.context().battery());
 
     // ── the §18.5 session header: provenance FIRST, a missing hash LOUD; the port map GENERATED
     //    from the config (robot::Robot::portMap()), never retyped.
@@ -340,13 +430,17 @@ void runXdrive() {
     // ── LIVE POSITION READOUT (2026-12-02): the odometry's X / Y / heading on the brain screen,
     //    ~5 times a second, for checking tracking against a tape measure. B zeroes X and Y (the
     //    heading stays the IMU's, as Chassis::setPose documents). Display only: it never commands.
-    pros::c::screen_set_eraser(kColBg);
-    pros::c::screen_erase();
-    printText(TextSize::Medium, kRowX, 8, kColText, kColBg, "LIVE POSITION (odometry)");
-    printText(TextSize::Small, kRowX, 140, kColDim, kColBg,
-              "X = forward (in), Y = left (in), heading CCW +");
-    printText(TextSize::Small, kRowX, 158, kColDim, kColBg,
-              "Press B on the controller to zero X and Y");
+    //    DOWN opens the TRACKING-WHEEL CALIBRATION (src/programs/xdrive_wheel_cal.hpp, 2026-12-14).
+    const auto paintPoseScreen = [] {
+        pros::c::screen_set_eraser(kColBg);
+        pros::c::screen_erase();
+        printText(TextSize::Medium, kRowX, 8, kColText, kColBg, "LIVE POSITION (odometry)");
+        printText(TextSize::Small, kRowX, 140, kColDim, kColBg,
+                  "X = forward (in), Y = left (in), heading CCW +");
+        printText(TextSize::Small, kRowX, 158, kColDim, kColBg,
+                  "B zero  X heading  UP tuner  DN cal  A auton");
+    };
+    paintPoseScreen();
     hal::ButtonEdge zeroButton{};
     double lastPaintS = -1.0;
     hal::IController& master = *st.master;
@@ -370,15 +464,167 @@ void runXdrive() {
         printText(TextSize::Medium, kRowX, 104, kColText, kColBg, buf, 30);
     };
 
-    teleop::runDriverControl(
-        r.chassis(), *st.master, st.devices->pacer(), st.shaper, kLoopConfig,
-        [] { return pros::c::competition_is_disabled() != 0; },
-        [&r] { return driverHeading(r); },
-        [&clock, &faultDisplay, &paintPose](const math::ChassisSpeeds&, bool,
-                                            const teleop::DriveShaperState&) {
-            faultDisplay.update(clock.now());
-            paintPose();
-        });
+    // ── LED COLOUR PICKER (src/common/led_picker.hpp): colour squares along the bottom; a tap sets
+    //    the LED strip on 3-wire port C to that colour, a tap on the lit one turns it off. The last
+    //    square (drawn striped) is the purple CHASE: 4 on, 4 off, moving along the strip.
+    pros::adi::Led ledStrip{kLedPort, kLedCount};
+    LedPicker ledPicker{};
+    ledStrip.set_all(0);
+    const auto paintSwatches = [&ledPicker] {
+        for (std::size_t i = 0; i < kLedColourCount; ++i) {
+            const ui::Rect sq = swatchRect(i);
+            const bool lit = static_cast<int>(i) == ledPicker.selected();
+            pros::c::screen_set_pen(lit ? 0xFFFFFFu : kColBg);
+            pros::c::screen_fill_rect(sq.x0 - 3, sq.y0 - 3, sq.x1 + 3, sq.y1 + 3);
+            pros::c::screen_set_pen(kLedColours[i]);
+            pros::c::screen_fill_rect(sq.x0, sq.y0, sq.x1, sq.y1);
+            if (static_cast<int>(i) == kChaseIndex) {  // dark stripes: "this one moves"
+                pros::c::screen_set_pen(kColBg);
+                const int w = (sq.x1 - sq.x0) / 8;
+                for (int k = 1; k < 8; k += 2) {
+                    pros::c::screen_fill_rect(sq.x0 + k * w, sq.y0, sq.x0 + (k + 1) * w - 1, sq.y1);
+                }
+            }
+        }
+    };
+    paintSwatches();
+    // Only a release counted AFTER the screen appeared is a tap (no replay of an earlier one).
+    std::int32_t lastRelease = pros::c::screen_touch_status().release_count;
+    std::uint32_t chaseStep = 0;
+    std::uint32_t lastChaseMs = 0;
+    const auto paintChase = [&ledStrip, &chaseStep] {
+        for (std::uint32_t i = 0; i < kLedCount; ++i) {
+            ledStrip[i] = chasePixel(i, chaseStep);
+        }
+        ledStrip.update();
+    };
+    auto pollLedTouch = [&ledStrip, &ledPicker, &paintSwatches, &lastRelease, &chaseStep, &lastChaseMs,
+                         &paintChase] {
+        const std::uint32_t nowMs = pros::millis();
+        const auto t = pros::c::screen_touch_status();
+        if (t.touch_status != pros::E_TOUCH_ERROR && t.release_count != lastRelease) {
+            lastRelease = t.release_count;
+            const int hit = swatchHit(t.x, t.y);
+            if (hit >= 0) {
+                ledPicker.tap(hit);
+                if (ledPicker.chasing()) {
+                    chaseStep = 0;
+                    lastChaseMs = nowMs;
+                    paintChase();
+                } else {
+                    ledStrip.set_all(ledPicker.stripColour());
+                }
+                paintSwatches();
+            }
+        }
+        if (ledPicker.chasing() && nowMs - lastChaseMs >= kChaseStepMs) {
+            lastChaseMs = nowMs;
+            ++chaseStep;
+            paintChase();
+        }
+    };
+
+    // DOWN (calibration) or UP (tuner) leaves the driver loop (its disabled() predicate says true, so it stops the drive and
+    // returns), the calibration screen runs until B, and the driver loop starts again.
+    // A RELEASE of A leaves it the same way and runs the auton (src/programs/xdrive_auton.hpp): a
+    // release, because a held button aborts the auton's countdown. An A already down when driving
+    // starts (the press that ended the last auton's result screen) is ignored until it is let go.
+    // ── DRIVER-RELATIVE indicator, top right corner: which frame the sticks are in.
+    //    Heading Mode working / Heading Mode fallen back (robot-relative until Y) / waiting for the
+    //    IMU / Default Mode. The same words go to the controller's row 2 (SharedControllerLines).
+    int lastModeShown = -1;
+    auto paintDriveMode = [&lastModeShown, &st](const teleop::FieldCentricState& fc) {
+        const int mode = !st.headingMode ? 3 : (fc.active ? 0 : (fc.fellBack ? 1 : 2));
+        if (mode == lastModeShown) {
+            return;
+        }
+        lastModeShown = mode;
+        static constexpr const char* kBrain[4] = {"HEADING MODE", "ROBOT-RELATIVE!", "WAITING FOR IMU",
+                                                  "DEFAULT MODE"};
+        static constexpr const char* kHint[4] = {"Y: re-zero", "press Y to fix", "Y: re-zero", "X: heading mode"};
+        static constexpr const char* kController[4] = {"Heading Mode", "Heading Mode - Y!", "Heading Mode",
+                                                       "Default Mode"};
+        printText(TextSize::Small, 334, 4, mode == 0 ? 0x5BC46Au : (mode == 3 ? kColText : kColWarn), kColBg,
+                  kBrain[mode], 15);
+        printText(TextSize::Small, 334, 22, kColDim, kColBg, kHint[mode], 15);
+        st.lines->setMode(kController[mode]);
+    };
+    hal::ButtonEdge calButton{};
+    hal::ButtonEdge tuneButton{};
+    hal::ButtonEdge modeButton{};
+    bool calRequested = false;
+    bool autonRequested = false;
+    bool tuneRequested = false;
+    while (true) {
+        calRequested = false;
+        autonRequested = false;
+        tuneRequested = false;
+        bool aWasDown = master.pressed(hal::ControllerButton::A);
+        bool aIgnore = aWasDown;
+        teleop::runDriverControl(
+            r.chassis(), *st.master, st.devices->pacer(), st.shaper, kLoopConfig,
+            [&calRequested, &autonRequested, &tuneRequested] {
+                return calRequested || autonRequested || tuneRequested
+                       || pros::c::competition_is_disabled() != 0;
+            },
+            [&r] { return driverHeading(r); },
+            [&clock, &faultDisplay, &paintPose, &pollLedTouch, &calButton, &calRequested,
+             &autonRequested, &aWasDown, &aIgnore, &tuneButton, &tuneRequested,
+             &master, &r, &st, &paintDriveMode, &modeButton](const math::ChassisSpeeds&, bool,
+                                                 const teleop::DriveShaperState& shaped) {
+                faultDisplay.update(clock.now());
+                // DRIVER-RELATIVE: "away from me" = the way the robot faces on the first tick its
+                // heading is trusted this boot (the IMU done calibrating). Once per boot: after that
+                // only Y moves it. It also clears a fallback latched during the IMU's boot window.
+                if (!st.driverZeroSet) {
+                    const teleop::HeadingSample h = driverHeading(r);
+                    if (h.trusted) {
+                        st.shaper.rezero(h.radians);
+                        st.driverZeroSet = true;
+                    }
+                }
+                paintDriveMode(shaped.fieldCentric);
+                st.lines->flush(pros::millis());
+                paintPose();
+                pollLedTouch();
+                // X: Heading Mode <-> Default Mode (the shaper's profile; the heading zero is kept).
+                if (modeButton.update(master.pressed(hal::ControllerButton::X))) {
+                    st.headingMode = !st.headingMode;
+                    st.shaper.setProfile(st.headingMode ? kProfile : kDefaultProfile);
+                }
+                // DOWN arrow: the tracking-wheel calibration (src/programs/xdrive_wheel_cal.hpp).
+                if (calButton.update(master.pressed(hal::ControllerButton::Down))) {
+                    calRequested = true;
+                }
+                if (tuneButton.update(master.pressed(hal::ControllerButton::Up))) {
+                    tuneRequested = true;  // the DRIVE TUNER (src/programs/xdrive_tune.hpp)
+                }
+                const bool aDown = master.pressed(hal::ControllerButton::A);
+                if (aIgnore) {
+                    aIgnore = aDown;
+                } else if (aWasDown && !aDown) {
+                    autonRequested = true;
+                }
+                aWasDown = aDown;
+            });
+        if (!calRequested && !autonRequested && !tuneRequested) {
+            return;  // the field disabled the robot
+        }
+        if (autonRequested) {
+            xauton::runOnce(r, *st.guard, *st.abort, master, st.devices->telemetry());
+        } else if (tuneRequested) {
+            xtune::runTuner(r, *st.devices, master);
+        } else {
+            wheelcal::Calibrator{r, *st.devices, master}.run();
+        }
+        if (pros::c::competition_is_disabled() != 0) {
+            return;
+        }
+        paintPoseScreen();
+        lastPaintS = -1.0;  // repaint X/Y/H at once
+        lastModeShown = -1;  // and the drive-mode indicator
+        paintSwatches();
+    }
 }
 
 }  // namespace shulib::bench

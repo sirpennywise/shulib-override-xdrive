@@ -43,17 +43,33 @@ namespace {
 // the field's diagonal (the list at the bottom says so).
 chassis::RoutineResult skillsSteps(competition::AutonContext& ctx) {
     chassis::Routine r{ctx, "skills"};
-    // NO STEPS YET: the team's route is made in the route maker and written here.
+
+    // Step 1 — SET the claw to "closed" (it takes the claw's move time).
+    r.set(claw["closed"]);
+
+    // Step 2 — SET the claw to "open" (it takes the claw's move time). If it fails, carry on with the next
+    //   step.
+    r.onFail(chassis::carryOn);
+    r.set(claw["open"]);
+
+    // Step 3 — CURVE through (-33.892, -1.127), (-24, -21.673) in, ending at (-24, -24) in.
+    r.curveTo({{-33.892_in, -1.127_in}, {-24_in, -21.673_in}, {-24_in, -24_in}});
+
+    // Step 4 — CURVE through (-44.793, -43.685), (-60, -36), (-60, -22.826), (-55.066, -8.57), (-30.957,
+    //   -12), (-27.393, -32.469), (-41.02, -42.113), (-38.713, -56.369), (-22.885, -61.61), (-6.638,
+    //   -55.635), (-3.493, -42.532), (-12, -33.727) in, ending at (-22.361, -24) in.
+    r.curveTo({{-44.793_in, -43.685_in}, {-60_in, -36_in}, {-60_in, -22.826_in}, {-55.066_in, -8.57_in}, {-30.957_in, -12_in}, {-27.393_in, -32.469_in}, {-41.02_in, -42.113_in}, {-38.713_in, -56.369_in}, {-22.885_in, -61.61_in}, {-6.638_in, -55.635_in}, {-3.493_in, -42.532_in}, {-12_in, -33.727_in}, {-22.361_in, -24_in}});
+
     return r.result();
 }
 
-// Its entry.
+// Its entry: robot one's start, the 60 s skills schedule.
 competition::AutonEntry skillsRoute() {
     competition::AutonEntry e{};
     e.name = "skills";                                // what the brain's menu shows
     e.kind = competition::AutonKind::Skills;          // the 60 s skills run
     e.routine = &skillsSteps;                         // the steps above
-    e.start = competition::StartPose::relative();     // NO START YET: the route maker writes robot one's start
+    e.start = competition::StartPose::field(-62.705_in, 0_in, 0_deg);  // robot one's start, facing 0 deg (toward the right wall)
     e.endActionAt = 57_s;  // still running at 57 s? it is stopped, and the end action (a brake) starts
     e.hardStopAt = 59_s;   // everything stops, 1 s before the run's 60 s
     return e;
@@ -64,7 +80,7 @@ competition::AutonEntry skillsRoute() {
 // Robot one registers each as written; robot two MIRRORS one marked Mirror::ForRobotTwo. Together::Yes: both
 // robots run it at the SAME time, so the host suite checks they never come too close.
 const TeamRoute kTeamRoutes[] = {
-    {&skillsRoute, Mirror::ForRobotTwo, Together::NotAnswered},  // "skills"
+    {&skillsRoute, Mirror::ForRobotTwo, Together::No},  // "skills"
 };
 // ═══ ROUTE MAKER — route "skills" — END ═════════════════════════════════════════════════
 

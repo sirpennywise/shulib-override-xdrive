@@ -58,7 +58,7 @@ namespace shulib::bench {
 // ═══ OUR ROBOT (2026-12-02) ═════════════════════════════════════════════════════════
 // PORTS are from RobotPortsList.txt (real). All geometry is now MEASURED (2026-12-02): motor
 // signs (drive test), green cartridges, 8.8 in drive radius, 2.75 in tracking wheels, offsets
-// from the IMU spin offset tool. Motion tuning (PID) is still the library's provisional default.
+// from the IMU spin offset tool. Motion tuning (feedforward, PID, limits) MEASURED 2026-12-14 (.tuning below).
 // The horizontal tracking wheel is the 3-wire Optical Shaft Encoder on A/B; shulib reaches it
 // through the reserved stand-in smart port hal::kAdiPodStandInPort (21) — see hal/adi_pod.hpp.
 // Nothing may be plugged into smart port 21.
@@ -76,20 +76,34 @@ inline constexpr config::RobotConfig kInventedXDrive{
     .odometry = {.kind = config::OdometryKind::TrackingWheels,
                  // Vertical (forward-rolling) wheel: V5 Rotation sensor on port 20.
                  .wheels = {.forward = {.port = 20,
-                                        // 2.75 in wheel; EFFECTIVE diameter from the push test
-                                        // (48 in pushed, 46.73 read): 2.75 x 48 / 46.73
-                                        .wheelDiameter = units::Length{2.825},
-                                        // offset tool -0.61 (measured assuming 2.75), x 2.825/2.75
+                                        // 2.75 in wheel; EFFECTIVE diameter from the wheel
+                                        // calibration (X in the X-drive program, 2026-12-14)
+                                        .wheelDiameter = units::Length{2.821},
+                                        // offset tool -0.61 (measured assuming 2.75), x 2.821/2.75
                                         .offset = units::Length{-0.63}},  // +LEFT
                             // Horizontal (sideways-rolling) wheel: Optical Shaft Encoder on A/B.
                             .lateral = {.port = hal::kAdiPodStandInPort,
-                                        // 2.75 in wheel; EFFECTIVE diameter from the push test
-                                        // (24 in pushed, 23.27 read): 2.75 x 24 / 23.27
-                                        .wheelDiameter = units::Length{2.836},
-                                        // offset tool 5.86 (measured assuming 2.75), x 2.836/2.75
-                                        .offset = units::Length{6.04}}}},  // +FORWARD
+                                        // 2.75 in wheel; EFFECTIVE diameter from the wheel
+                                        // calibration (X in the X-drive program, 2026-12-14)
+                                        .wheelDiameter = units::Length{2.7903},
+                                        // offset tool 5.86 (measured assuming 2.75), x 2.7903/2.75
+                                        .offset = units::Length{5.95}}}},  // +FORWARD
     .sensors = {.gps = {.present = false},
                 .walls = {.left = {.port = 19}, .right = {.port = 17}}},  // mounts UNSET until measured
+    // MOTION TUNING — measured 2026-12-14 with the DRIVE TUNER (UP in the X-drive program,
+    // src/programs/xdrive_tune.hpp). Every other motion number is still the library's default.
+    .tuning = {.motion = {
+                   // Feedforward: volts = 0.87 + 0.3177 x wheel speed (in/s), from the FEEDFORWARD test.
+                   .wheelFf = {.kS = 0.87, .kV = 0.3177, .kA = 0.0},
+                   // TURN PID test: heading kP 6.0, kD 0 (best of the sweep).
+                   .translation = {.kP = 4.5},  // DRIVE PID test: translation kP 4.5, kD 0
+                   .heading = {.kP = 6.0},
+                   // Limits the tuner ran with: top wheel speed 31.9 in/s (the fit at 11 V);
+                   // forward = 31.9 x sqrt(2) (an X-drive goes sqrt(2) faster than its wheels);
+                   // turning = 31.9 / 8.8 in drive radius.
+                   .maxLinearSpeed = units::Velocity{45.1},
+                   .maxAngularSpeed = units::AngularVelocity{3.62},
+                   .maxWheelSpeed = units::Velocity{31.9}}},
 };
 
 }  // namespace shulib::bench
