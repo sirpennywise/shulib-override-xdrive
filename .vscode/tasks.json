@@ -71,6 +71,26 @@
             "problemMatcher": []
         },
         {
+            "label": "Upload X-drive to the robot (slot 1)",
+            "type": "shell",
+            "command": "python3",
+            "windows": { "command": "python" },
+            "args": ["tools/upload_xdrive.py"],
+            "group": "build",
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "Upload a program over Wi-Fi (through the Pi)",
+            "type": "shell",
+            "command": "python3",
+            "windows": { "command": "python" },
+            "args": ["tools/upload_remote.py", "${input:robot}", "${input:program}"],
+            "group": "build",
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+            "problemMatcher": []
+        },
+        {
             "label": "What is on White Bot (robot one)",
             "type": "shell",
             "command": "python3",

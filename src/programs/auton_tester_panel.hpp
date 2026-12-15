@@ -80,6 +80,10 @@ struct TesterFacts {
     int faultCount = 0;                        ///< the fault latch's count (the whole boot)
     diag::FaultCode lastFault = diag::FaultCode::None;  ///< its last fault
     const char* buildStamp = "BUILD --:--:--";  ///< the program's "BUILD " __TIME__ (upload check)
+    /// The controller's A button was RELEASED this tick, after a press that began on this page
+    /// (2026-12-14): on READY or RESULT it is RUN for the chosen auton, under the same runAllowed().
+    /// A release, not a press, because a HELD button aborts the countdown (auton_abort_watch.hpp).
+    bool controllerRun = false;
 };
 
 /// What a touch asks the program to do.
@@ -141,7 +145,7 @@ inline constexpr std::string_view kNotLive = "estimate NOT LIVE yet (the IMU is 
 inline constexpr std::string_view kNoController = "NO CONTROLLER: RUN needs it (the abort)";
 inline constexpr std::string_view kCompetition = "field/switch/Timed Run on: start from the brain";
 inline constexpr std::string_view kDisabledWord = "the robot is DISABLED";
-inline constexpr std::string_view kRunAllowed = "READY: touch RUN, then step back";
+inline constexpr std::string_view kRunAllowed = "READY: touch RUN or press A, then step back";
 inline constexpr std::string_view kSdOn = "SD: runs appended to shulib_auton_runs.txt";
 // The file READY names is the one both programs append to (src/common/auton_run_log.hpp).
 static_assert(kSdOn.ends_with(kAutonRunLogFile), "READY names another file than the run log");
@@ -316,6 +320,14 @@ public:
     [[nodiscard]] TesterAction touch(const ui::TouchSample& s, const TesterView& drawn,
                                      const TesterFacts& f) {
         TesterAction a{};
+        // The controller's A (2026-12-14): RUN for the auton READY or RESULT is about, with no arming
+        // delay (a deliberate button, not a finger near the glass) but the same runAllowed().
+        if (f.controllerRun && (page_ == TesterPage::Ready || page_ == TesterPage::Result)
+            && runAllowed(f, nullptr)) {
+            a.kind = TesterActionKind::Run;
+            a.entry = entry_;
+            return a;
+        }
         if (page_ == TesterPage::Pick) {
             SHULIB_PRECONDITION(menu_.has_value(), "TesterScreen::touch: showPick() was never called");
             // The menu's own edge takes the release even when the drawn frame is not PICK's (its

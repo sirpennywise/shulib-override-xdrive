@@ -229,6 +229,11 @@ struct TesterState {
     TesterRunRecord last{};  // the last run: here, never on the task's stack
     int runs = 0;
     std::uint8_t lastStatus = 0xFF;
+    // The controller's A as RUN (2026-12-14): a RELEASE of a press made while the tester was idle.
+    // `aIgnoreUntilUp` swallows a press already down at boot or held through a run (an abort press).
+    bool aWasDown = false;
+    bool aIgnoreUntilUp = true;
+    bool controllerRun = false;
     std::optional<pros::Task> task{};
     char portMap[diag::kMaxPortMapBytes]{};
     char refusalHeadline[64]{};
@@ -300,6 +305,7 @@ TesterFacts readFacts() {
     f.faultCount = r.faults().faultCount();
     f.lastFault = r.faults().lastFault();
     f.buildStamp = kBuildTimeText.data();
+    f.controllerRun = st.controllerRun;
     return f;
 }
 
@@ -427,12 +433,30 @@ void testerTask(void* /*unused*/) {
                 logBoth(hal::LogLevel::Info, line);
                 st.lastStatus = status;
             }
+            // The controller's A: a release is RUN on READY / RESULT (the panel decides). A run in
+            // between makes the next release of a press held through it count for nothing.
+            {
+                const bool aDown = st.master->pressed(hal::ControllerButton::A);
+                if (st.aIgnoreUntilUp) {
+                    st.aIgnoreUntilUp = aDown;
+                    st.controllerRun = false;
+                } else {
+                    st.controllerRun = st.aWasDown && !aDown;
+                }
+                st.aWasDown = aDown && !st.aIgnoreUntilUp;
+            }
+            const int runsBefore = st.runs;
             // The read RUN's release came in on is also the abort's touch baseline: a finger that
             // lands after it aborts, however soon (runTesterOnce).
             const TesterTouch t = readTouch();
             const TesterAction a = st.screen->touch(t.sample, st.painter->drawn(), readFacts());
             if (a.kind == TesterActionKind::Run) {
                 runOne(a.entry, t.pressCount);
+            }
+            st.controllerRun = false;
+            if (st.runs != runsBefore) {
+                st.aIgnoreUntilUp = true;  // a press held through the run (its abort) starts nothing
+                st.aWasDown = false;
             }
         }
     } catch (const PreconditionError& e) {
