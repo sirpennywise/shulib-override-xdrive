@@ -402,6 +402,14 @@ export function renderInspector(el, app) {
             body.push(toggle('Backwards', 'the robot\'s back leads', step.do === 'reverseTo', (v) => app.update(i, { do: v ? 'reverseTo' : 'driveTo' }), 'backwards'));
             body.push(careSection(step, i, app, issuesOf));
             break;
+        case 'strafeTo': {
+            const from = app.plan()[i] && app.plan()[i].from;
+            body.push(point());
+            body.push(h('p', { class: 'hint' }, `Slides straight to the point, sideways or at an angle, ${from
+                ? `still facing ${fmt(from.headingDeg)} deg` : 'still facing the same way'} (r.strafeTo). Only an X-drive or a mecanum drive can do this.`));
+            body.push(careSection(step, i, app, issuesOf));
+            break;
+        }
         case 'forward':
         case 'backward': {
             const q = app.plan()[i] && app.plan()[i].point;

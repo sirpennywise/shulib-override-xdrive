@@ -245,6 +245,10 @@ async function main() {
                     ui.tool = 'select';
                     edit(addStep(r, { do: 'face', x: p.x, y: p.y }, at), at);
                     break;
+                case 'strafeTo':  // a slide to the point, the heading held (r.strafeTo)
+                    ui.tool = 'select';
+                    edit(addStep(r, { do: 'strafeTo', x: p.x, y: p.y }, at), at);
+                    break;
                 case 'curveTo': {
                     // a second click on the same spot (the double-click that finishes) is not a new point
                     const last = ui.curveDraft[ui.curveDraft.length - 1];
@@ -939,7 +943,8 @@ async function main() {
         }
         els.snapBtn.setAttribute('aria-pressed', String(ui.snap));
         els.focusBtn.setAttribute('aria-pressed', String(ui.focus));  // RMP1-G
-        const hints = { driveTo: 'Click where the robot drives to', reverseTo: 'Click where the robot backs up to', face: 'Click the point to turn and face',
+        const hints = { driveTo: 'Click where the robot drives to', reverseTo: 'Click where the robot backs up to',
+                        strafeTo: 'Click where the robot slides to (it keeps facing the same way)', face: 'Click the point to turn and face',
                         curveTo: ui.curveDraft.length ? `${ui.curveDraft.length} point${ui.curveDraft.length === 1 ? '' : 's'} — click more; Enter or double-click finishes; Esc cancels`
                                                       : 'Click the curve\'s points; Enter or double-click finishes' };
         const noStart = !route().start;

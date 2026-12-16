@@ -448,6 +448,13 @@ export function createFieldView(host, app) {
                     parts.push(handle(step.x, step.y, 'point', i, 0, `${sel ? 'sel' : ''} ${level[i] === 'error' ? 'error' : ''}`));
                     parts.push(claw(p.to, false, { 'data-handle': 'claw', 'data-index': i }));
                 }
+            } else if (step.do === 'strafeTo' && Number.isFinite(step.x) && Number.isFinite(step.y)) {
+                // a slide: a dashed line, the robot's ghost at the end facing the way it started
+                const a = P(p.from.x, p.from.y);
+                const b = P(step.x, step.y);
+                parts.push(s('line', { class: cls, x1: a.px, y1: a.py, x2: b.px, y2: b.py, 'stroke-dasharray': '6 4' }));
+                parts.push(robotBody(p.to, `g-ghost ${sel ? 'sel' : ''}`));
+                parts.push(handle(step.x, step.y, 'point', i, 0, `${sel ? 'sel' : ''} ${level[i] === 'error' ? 'error' : ''}`));
             } else if ((step.do === 'forward' || step.do === 'backward') && p.to) {
                 const a = P(p.from.x, p.from.y);
                 const b = P(p.to.x, p.to.y);

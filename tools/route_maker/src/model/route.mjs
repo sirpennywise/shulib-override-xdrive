@@ -7,6 +7,8 @@
 //
 // THE STEP KINDS OF RMP1-A1 (D2 (a), cut to A1 by A.7) — each is ONE library verb (chassis/routine.hpp):
 //   driveTo / reverseTo   {x, y, faceFirst}          r.face / r.faceAway first when faceFirst (R6), then the leg
+//   strafeTo              {x, y}                      r.strafeTo: SLIDE to the point keeping the heading (a holonomic
+//                                                      drive -- X-drive, mecanum; a tank is refused: checks.mjs RC27)
 //   turnTo                {headingDeg}                r.turnTo
 //   face / faceAway       {x, y}                      r.face / r.faceAway
 //   curveTo / reverseCurveTo {points: [{x, y, headingDeg?}]}   r.curveTo / r.reverseCurveTo (CURVE1)
@@ -41,12 +43,12 @@ import { normalizeView, passSection, unfoldAt } from './step_view.mjs';
 
 /** Every step kind A1 offers, in the toolbar's order. */
 export const STEP_KINDS = Object.freeze([
-    'driveTo', 'reverseTo', 'turnTo', 'face', 'faceAway', 'curveTo', 'reverseCurveTo', 'forward', 'backward',
+    'driveTo', 'reverseTo', 'turnTo', 'face', 'faceAway', 'curveTo', 'reverseCurveTo', 'forward', 'backward', 'strafeTo',
     'move', 'startMove', 'set', 'run', 'startRun', 'home', 'startHome', 'waitUntilDone', 'wait',
 ]);
 /** The steps that drive the robot (they carry motion options). */
 export const MOTION_KINDS = new Set(['driveTo', 'reverseTo', 'turnTo', 'face', 'faceAway', 'curveTo', 'reverseCurveTo',
-                                     'forward', 'backward']);
+                                     'forward', 'backward', 'strafeTo']);
 /** A move's target fields: exactly one of them (or `preset`) says where it goes. */
 export const TARGET_KEYS = Object.freeze(['up', 'down', 'to', 'bottom']);
 /** The steps that name a mechanism. */
@@ -331,6 +333,11 @@ export function plannedPoses(route, curveCfg = kDefaultCurveConfig) {
                     }
                     break;
                 }
+                case 'strafeTo':  // slides: ends at its point, still facing the way it faced
+                    if (Number.isFinite(step.x) && Number.isFinite(step.y)) {
+                        entry.to = pose(step.x, step.y, at.headingDeg);
+                    }
+                    break;
                 case 'turnTo':
                     entry.to = pose(at.x, at.y, step.headingDeg);
                     break;

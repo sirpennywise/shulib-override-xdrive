@@ -165,8 +165,10 @@ export function createPreview(app, els, engine, baked, toast) {
         // RMP1-C: robot two's errors (together? too close? skills mirrored?) are the export's -- robot one runs the same route;
         // RMP1-J D4: an EMPTY mechanism time limit runs with none (the cut), so PREVIEW measures it -- Export still asks
         const err = app.issues().find((x) => x.level === 'error' && !ROBOT_TWO_ONLY.has(x.code) && !(x.field === 'boundS' && x.empty));
+        const strafe = r.steps.findIndex((x) => x.do === 'strafeTo');
         const notReady = !r.start ? `Place ${robotName('one')}'s start first: click the field where it starts.`
             : !r.steps.length ? 'Add a step first: PREVIEW plays the route\'s steps.'
+            : strafe >= 0 ? `PREVIEW cannot run a Strafe yet (step ${strafe + 1}): its engine has no strafe. The field shows where it goes; Export the route and test it on the robot.`
                 : err ? `PREVIEW runs a route the robot would run: fix ${err.stepIndex >= 0 ? `step ${err.stepIndex + 1}` : 'the start'} first. ${err.words}` : '';
         if (notReady) {
             toast(notReady, 'error');

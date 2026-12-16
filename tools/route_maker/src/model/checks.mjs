@@ -392,6 +392,27 @@ export function checkRoute(route, robots, field, ctx = {}) {
                 }
                 break;
             }
+            case 'strafeTo': {
+                if (!nmb(s.x) || !nmb(s.y)) {
+                    out.push(issue('RC1', 'error', i, 'x', 'This step needs a point: an x and a y.'));
+                    break;
+                }
+                // RC27: only a holonomic drive (X-drive, mecanum) slides; a tank's wheels all point forward.
+                if (tank) {
+                    out.push(issue('RC27', 'error', i, 'x', 'This robot is a tank drive: it cannot strafe (slide sideways). '
+                        + 'Use Drive instead, or Turn then Drive.'));
+                    break;
+                }
+                if (!p.from) {
+                    break;
+                }
+                const o = wallOvershoot(s.x, s.y, p.to.headingDeg, field, size);
+                if (o > WALL_SLACK_IN) {
+                    out.push(issue('RC1', 'error', i, 'x', `At this point the robot's ${size} in square goes ${o.toFixed(1)} in into `
+                        + `${wallName(s.x, s.y, field)}: the robot cannot get there.`));
+                }
+                break;
+            }
             case 'forward':
             case 'backward': {
                 const back = s.do === 'backward';

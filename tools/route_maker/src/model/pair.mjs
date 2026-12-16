@@ -77,6 +77,9 @@ export function stepPoses(step, p) {
     if (p.curve) {
         return p.curve.samples(0.5);
     }
+    if (step.do === 'strafeTo') {  // a slide: along its line, the heading held
+        return line(p.from, p.to, p.from.headingDeg, p.from.headingDeg);
+    }
     const drive = ['driveTo', 'reverseTo', 'forward', 'backward'].includes(step.do);
     if (drive) {
         const leg = Number.isFinite(p.bearingDeg) ? p.bearingDeg : p.from.headingDeg;

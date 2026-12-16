@@ -57,6 +57,7 @@ export function mount(el, ...children) {
 const PATHS = {
     drive: 'M5 12h12m-5-5 5 5-5 5',
     backup: 'M19 12H7m5 5-5-5 5-5',
+    strafe: 'M6 18 18 6m-8 0h8v8M4 12h3m-1.5-1.5L7 12l-1.5 1.5',
     turn: 'M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4',
     face: 'M12 3v3m0 12v3M3 12h3m12 0h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
     curve: 'M4 18c4 0 4-12 8-12s4 12 8 12',

@@ -234,6 +234,13 @@ function stepLines(step, n, plan, lib = n, robot = null, before = null) {
             code.push(call(step.do, [len(step.x), len(step.y)], opt));
             break;
         }
+        case 'strafeTo': {
+            const far = plan && plan.from ? ` about ${fmt(Math.round(dist(plan.from.x, plan.from.y, step.x, step.y) * 10) / 10)} in` : '';
+            const facing = plan && plan.from ? `, still facing ${headingWords(plan.from.headingDeg)}` : ', still facing the same way';
+            words = `STRAFE to ${pt(step.x, step.y)}:${far}, sliding straight there${facing}`;
+            code.push(call('strafeTo', [len(step.x), len(step.y)], opt));
+            break;
+        }
         case 'turnTo':
             words = `TURN to face ${headingWords(step.headingDeg)}`;
             code.push(call('turnTo', [deg(step.headingDeg)], opt));

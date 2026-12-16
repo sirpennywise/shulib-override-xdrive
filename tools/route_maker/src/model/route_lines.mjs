@@ -94,6 +94,8 @@ export function routeLines(route, robot) {
             case 'faceAway':
                 w.push(`x=${fmt(step.x)}`, `y=${fmt(step.y)}`);
                 break;
+            case 'strafeTo':  // the preview engine (test/route_maker_runner.hpp) has no strafe yet
+                throw new Error('PREVIEW cannot run a Strafe step yet: its engine has no strafe. Export the route and test it on the robot.');
             case 'turnTo':
                 w.push(`h=${fmt(step.headingDeg)}`);
                 break;

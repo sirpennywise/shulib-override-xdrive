@@ -10,6 +10,7 @@ export const TOOLS = [
     { id: 'select', label: 'Select', key: 'V', icon: 'select', help: 'Select and drag: the start, any point, any step' },
     { id: 'driveTo', label: 'Drive', key: 'D', icon: 'drive', help: 'Drive: click where the robot drives to' },
     { id: 'reverseTo', label: 'Back up', key: 'B', icon: 'backup', help: 'Back up: click where the robot backs up to' },
+    { id: 'strafeTo', label: 'Strafe', key: 'S', icon: 'strafe', help: 'Strafe: click where the robot slides to, sideways or at any angle, still facing the same way (X-drive or mecanum)' },
     { id: 'face', label: 'Turn', key: 'T', icon: 'turn', help: 'Turn: click the point the robot turns to face (a heading can be typed after)' },
     { id: 'curveTo', label: 'Curve', key: 'C', icon: 'curve', help: 'Curve: click 1 to 16 points, then Enter or double-click to finish' },
     { id: 'straight', label: 'Straight', key: 'F', icon: 'straight', help: 'Straight: drive forward or back up a number of inches, from where the robot is' },
@@ -20,7 +21,7 @@ export const TOOLS = [
 /** A step's icon. */
 export function stepIcon(step) {
     return {
-        driveTo: 'drive', reverseTo: 'backup', turnTo: 'turn', face: 'face', faceAway: 'face', curveTo: 'curve',
+        driveTo: 'drive', reverseTo: 'backup', strafeTo: 'strafe', turnTo: 'turn', face: 'face', faceAway: 'face', curveTo: 'curve',
         reverseCurveTo: 'curve', forward: 'straight', backward: 'straight', move: 'mechanism', startMove: 'mechanism', set: 'mechanism', run: 'mechanism',
         startRun: 'mechanism', home: 'home', startHome: 'home', waitUntilDone: 'wait', wait: 'wait',
     }[step.do] || 'help';
@@ -83,6 +84,7 @@ export function stepTitle(step, robot) {
     switch (step.do) {
         case 'driveTo': return [`Drive to ${pt(step.x, step.y)}`, step.faceFirst ? 'turns to face it first' : 'straight on'];
         case 'reverseTo': return [`Back up to ${pt(step.x, step.y)}`, step.faceFirst ? 'turns its back to it first' : 'straight back'];
+        case 'strafeTo': return [`Strafe to ${pt(step.x, step.y)}`, 'slides there, still facing the same way'];
         case 'turnTo': return [`Turn to ${n(step.headingDeg, '°')}`, 'turn in place'];
         case 'face': return [`Turn to face ${pt(step.x, step.y)}`, 'turn in place'];
         case 'faceAway': return [`Turn its back to ${pt(step.x, step.y)}`, 'turn in place'];
