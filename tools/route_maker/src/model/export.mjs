@@ -236,9 +236,13 @@ function stepLines(step, n, plan, lib = n, robot = null, before = null) {
         }
         case 'strafeTo': {
             const far = plan && plan.from ? ` about ${fmt(Math.round(dist(plan.from.x, plan.from.y, step.x, step.y) * 10) / 10)} in` : '';
-            const facing = plan && plan.from ? `, still facing ${headingWords(plan.from.headingDeg)}` : ', still facing the same way';
+            const turns = Number.isFinite(step.headingDeg);
+            const facing = turns ? `, turning on the way to end facing ${headingWords(step.headingDeg)}`
+                : plan && plan.from ? `, still facing ${headingWords(plan.from.headingDeg)}` : ', still facing the same way';
             words = `STRAFE to ${pt(step.x, step.y)}:${far}, sliding straight there${facing}`;
-            code.push(call('strafeTo', [len(step.x), len(step.y)], opt));
+            // End facing: one moveTo -- translation and rotation together (Chassis::moveTo, the holonomic engine)
+            code.push(turns ? call('moveTo', [`math::Pose2d{${len(step.x)}, ${len(step.y)}, ${deg(step.headingDeg)}}`], opt)
+                            : call('strafeTo', [len(step.x), len(step.y)], opt));
             break;
         }
         case 'turnTo':
@@ -260,11 +264,14 @@ function stepLines(step, n, plan, lib = n, robot = null, before = null) {
             const through = pts.slice(0, -1).map((p) => `(${fmt(p.x)}, ${fmt(p.y)})`);
             const ending = `ending at ${pt(last.x, last.y)}`
                 + (last.headingDeg !== undefined ? ` facing ${headingWords(last.headingDeg)}` : '');
-            words = (step.do === 'reverseCurveTo' ? 'CURVE BACKWARDS (its back leading)' : 'CURVE')
-                + (through.length ? ` through ${through.join(', ')} in,` : '') + ` ${ending}`;
+            const holo = step.do === 'curveTo' && Number.isFinite(step.headingDeg);
+            words = (step.do === 'reverseCurveTo' ? 'CURVE BACKWARDS (its back leading)' : holo ? 'CURVE, SLIDING' : 'CURVE')
+                + (through.length ? ` through ${through.join(', ')} in,` : '') + ` ${ending}`
+                + (holo ? `, turning on the way to end facing ${headingWords(step.headingDeg)}` : '');
             const list = pts.map((p) => (p.headingDeg !== undefined ? `{${len(p.x)}, ${len(p.y)}, ${deg(p.headingDeg)}}`
                                                                      : `{${len(p.x)}, ${len(p.y)}}`));
-            code.push(call(step.do, [`{${list.join(', ')}}`], opt));
+            code.push(holo ? call('holoCurveTo', [`{${list.join(', ')}}`, deg(step.headingDeg)], opt)
+                           : call(step.do, [`{${list.join(', ')}}`], opt));
             break;
         }
         case 'forward':

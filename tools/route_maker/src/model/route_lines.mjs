@@ -68,7 +68,8 @@ export function routeLines(route, robot) {
         return p.name;
     };
     const out = [`shulib-route ${LINES_VERSION}`,
-                 `route robot=${enc(robot.id)} name=${enc(route.name)} park=${fmt(route.endActionAtS)} stop=${fmt(route.hardStopAtS)}`];
+                 `route robot=${enc(robot.id)} name=${enc(route.name)} park=${fmt(route.endActionAtS)} stop=${fmt(route.hardStopAtS)}`
+                 + (robot.drive && robot.drive.tank === false ? ' drive=x' : '')];  // a holonomic robot: the X-drive stand-in
     const s0 = route.start;
     out.push(s0 ? `start x=${fmt(s0.x)} y=${fmt(s0.y)} h=${fmt(s0.headingDeg)}` : 'start relative');
     const plan = plannedPoses(route);
@@ -94,13 +95,23 @@ export function routeLines(route, robot) {
             case 'faceAway':
                 w.push(`x=${fmt(step.x)}`, `y=${fmt(step.y)}`);
                 break;
-            case 'strafeTo':  // the preview engine (test/route_maker_runner.hpp) has no strafe yet
-                throw new Error('PREVIEW cannot run a Strafe step yet: its engine has no strafe. Export the route and test it on the robot.');
+            case 'strafeTo':  // r.strafeTo: a slide holding the heading (the runner runs it on its X-drive stand-in)
+                if (Number.isFinite(step.headingDeg)) {  // End facing: r.moveTo(Pose2d{x, y, h})
+                    w[0] = 'do=moveToPose';
+                    w.push(`x=${fmt(step.x)}`, `y=${fmt(step.y)}`, `h=${fmt(step.headingDeg)}`);
+                    break;
+                }
+                w.push(`x=${fmt(step.x)}`, `y=${fmt(step.y)}`);
+                break;
             case 'turnTo':
                 w.push(`h=${fmt(step.headingDeg)}`);
                 break;
             case 'curveTo':
             case 'reverseCurveTo':
+                if (step.do === 'curveTo' && Number.isFinite(step.headingDeg)) {  // End facing: r.holoCurveTo
+                    w[0] = 'do=holoCurveTo';
+                    w.push(`h=${fmt(step.headingDeg)}`);
+                }
                 for (const p of step.points) {
                     w.push(`p=${fmt(p.x)},${fmt(p.y)}${p.headingDeg !== undefined ? `,${fmt(p.headingDeg)}` : ''}`);
                 }

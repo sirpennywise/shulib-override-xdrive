@@ -53,7 +53,8 @@ export function clawLeg(step, entry) {
         const k = step.points.length - 1;
         const last = step.points[k];
         const before = entry.curve.K(entry.curve.segments() - 1);
-        const nose = last.headingDeg !== undefined && last.headingDeg !== null ? last.headingDeg : undefined;
+        const nose = entry.holo ? step.headingDeg  // End facing: the robot ends facing it, whatever the path does
+            : last.headingDeg !== undefined && last.headingDeg !== null ? last.headingDeg : undefined;
         return { from: { x: before.x, y: before.y }, back: step.do === 'reverseCurveTo', headingDeg: nose, point: k };
     }
     return null;

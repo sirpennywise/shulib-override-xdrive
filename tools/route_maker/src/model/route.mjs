@@ -7,11 +7,14 @@
 //
 // THE STEP KINDS OF RMP1-A1 (D2 (a), cut to A1 by A.7) — each is ONE library verb (chassis/routine.hpp):
 //   driveTo / reverseTo   {x, y, faceFirst}          r.face / r.faceAway first when faceFirst (R6), then the leg
-//   strafeTo              {x, y}                      r.strafeTo: SLIDE to the point keeping the heading (a holonomic
-//                                                      drive -- X-drive, mecanum; a tank is refused: checks.mjs RC27)
+//   strafeTo              {x, y, headingDeg?}         r.strafeTo: SLIDE to the point keeping the heading (a holonomic
+//                                                      drive -- X-drive, mecanum; a tank is refused: checks.mjs RC27);
+//                                                      with "End facing" (headingDeg) r.moveTo(Pose2d{x, y, h}): it
+//                                                      turns to h WHILE it slides
 //   turnTo                {headingDeg}                r.turnTo
 //   face / faceAway       {x, y}                      r.face / r.faceAway
 //   curveTo / reverseCurveTo {points: [{x, y, headingDeg?}]}   r.curveTo / r.reverseCurveTo (CURVE1)
+//   curveTo {points, headingDeg}   End facing: r.holoCurveTo (an X-drive slides the curve, turning on its own)
 //   move / startMove      {mechanism, preset, boundS} r.move / r.startMove (an arm's or a lift's preset; a
 //                                                      NUMBER preset is the robot's facts ledger's level i,
 //                                                      written `m[facts::lv(i).name]`; a STRING is `m["name"]`)
@@ -333,9 +336,9 @@ export function plannedPoses(route, curveCfg = kDefaultCurveConfig) {
                     }
                     break;
                 }
-                case 'strafeTo':  // slides: ends at its point, still facing the way it faced
+                case 'strafeTo':  // slides: ends at its point, facing its End facing (or still the way it faced)
                     if (Number.isFinite(step.x) && Number.isFinite(step.y)) {
-                        entry.to = pose(step.x, step.y, at.headingDeg);
+                        entry.to = pose(step.x, step.y, Number.isFinite(step.headingDeg) ? step.headingDeg : at.headingDeg);
                     }
                     break;
                 case 'turnTo':
@@ -353,10 +356,19 @@ export function plannedPoses(route, curveCfg = kDefaultCurveConfig) {
                 case 'reverseCurveTo': {
                     if (Array.isArray(step.points) && step.points.length >= 1 && step.points.length <= 16
                         && step.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))) {
-                        const path = new CurvePath(step.points, step.do === 'reverseCurveTo').build(at, curveCfg);
+                        const holo = step.do === 'curveTo' && Number.isFinite(step.headingDeg);
+                        // End facing (holo_curve.hpp): the path leaves toward the first point, whichever way the robot faces
+                        const lead = bearingDeg(at.x, at.y, step.points[0].x, step.points[0].y);
+                        const from = holo && !Number.isNaN(lead) ? { ...at, headingDeg: lead } : at;
+                        const path = new CurvePath(step.points, step.do === 'reverseCurveTo').build(from, curveCfg);
                         entry.curve = path;
                         const e = path.endPose();
-                        entry.to = pose(e.x, e.y, e.headingDeg);
+                        if (holo) {
+                            path.facing = { fromDeg: at.headingDeg, turnDeg: wrapDeg(step.headingDeg - at.headingDeg),
+                                            lead: curveCfg.lookAhead || 8 };
+                            entry.holo = true;
+                        }
+                        entry.to = pose(e.x, e.y, holo ? step.headingDeg : e.headingDeg);
                     }
                     break;
                 }

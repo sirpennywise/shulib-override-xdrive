@@ -108,6 +108,7 @@
 #include "shulib/competition/auton_registry.hpp"
 #include "shulib/competition/match_runner.hpp"
 #include "shulib/kinematics/tank.hpp"
+#include "shulib/kinematics/x_drive.hpp"
 #include "shulib/math/pose2d.hpp"
 #include "shulib/mechanism/kinds.hpp"
 #include "shulib/mechanism/wiring.hpp"
@@ -203,11 +204,20 @@ struct PreviewOptions {
     /// was written. The process then ends with std::_Exit(kExitProblem), or std::_Exit(kExitToolFailed)
     /// when it was not (header: THE NO-PACE STOP).
     std::function<bool(const Model&)> onLoop;
+    /// Run on the X-drive stand-in (xDriveStandIn) in place of the tank: the route builder's holonomic robot.
+    bool xDrive = false;
 };
 
 /// The stand-in drive every preview runs on: the suite's 12 in tank.
 [[nodiscard]] inline const shulib::kinematics::TankKinematics& standInDrive() {
     static const shulib::kinematics::TankKinematics k{shulib::units::Length{12.0}};
+    return k;
+}
+
+/// The X-drive stand-in (the route builder's `drive=x`, 2026-12-15): four 45 deg wheels on an 8.8 in drive radius
+/// (the team X-drive's measured radius, src/robots/xdrive_config.hpp), so strafeTo slides as the robot does.
+[[nodiscard]] inline const shulib::kinematics::MatrixKinematics& xDriveStandIn() {
+    static const shulib::kinematics::MatrixKinematics k = shulib::kinematics::xDrive(shulib::units::Length{8.8});
     return k;
 }
 
@@ -852,7 +862,9 @@ inline void foldLoop(Model& m, const Recorder& rec) {
         fakes = std::make_unique<tester_rig::FakesByKind>(*robot.table);
         binding = fakes->binding();
     }
-    auto stack = std::make_unique<tester_rig::TesterStack>(standInDrive(), 1, 1.0, cfg, opt.degradation, 50, false,
+    const shulib::kinematics::IKinematics& drive = opt.xDrive ? static_cast<const shulib::kinematics::IKinematics&>(xDriveStandIn())
+                                                              : standInDrive();
+    auto stack = std::make_unique<tester_rig::TesterStack>(drive, 1, 1.0, cfg, opt.degradation, 50, false,
                                                            binding);
     Recorder rec;
     rec.inner = stack->probe.inner;

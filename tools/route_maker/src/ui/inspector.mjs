@@ -405,8 +405,13 @@ export function renderInspector(el, app) {
         case 'strafeTo': {
             const from = app.plan()[i] && app.plan()[i].from;
             body.push(point());
-            body.push(h('p', { class: 'hint' }, `Slides straight to the point, sideways or at an angle, ${from
-                ? `still facing ${fmt(from.headingDeg)} deg` : 'still facing the same way'} (r.strafeTo). Only an X-drive or a mecanum drive can do this.`));
+            body.push(h('div', { class: 'field-row one' }, numField('End facing', step.headingDeg, 'deg', (v) => app.update(i, { headingDeg: v }),
+                { placeholder: from ? `${fmt(from.headingDeg)} (no turn)` : 'no turn', name: 'headingDeg' })));
+            body.push(h('p', { class: 'hint' }, Number.isFinite(step.headingDeg)
+                ? `Slides straight to the point and TURNS on the way, ending facing ${fmt(step.headingDeg)} deg (r.moveTo). `
+                  + 'The turn is usually done before the slide is. Empty the box to keep the heading.'
+                : `Slides straight to the point, sideways or at an angle, ${from ? `still facing ${fmt(from.headingDeg)} deg`
+                    : 'still facing the same way'} (r.strafeTo). Type an End facing to turn on the way. Only an X-drive or a mecanum drive can do this.`));
             body.push(careSection(step, i, app, issuesOf));
             break;
         }
@@ -447,10 +452,24 @@ export function renderInspector(el, app) {
                 h('td', {}, numField('nose', p.headingDeg, '°', (v) => setPt(k, { headingDeg: v }), { placeholder: 'any' })),
                 h('td', {}, h('button', { class: 'btn icon ghost', 'aria-label': `Remove point ${k + 1}`, disabled: pts.length <= 1,
                                           onclick: () => app.update(i, { points: pts.filter((_, j) => j !== k) }) }, icon('trash'))))))));
-            body.push(h('p', { class: 'hint' }, 'Drag a point on the field. "nose" is the way the robot faces there (empty: the library picks the smooth way).'),
+            const holo = step.do === 'curveTo' && Number.isFinite(step.headingDeg);
+            body.push(h('p', { class: 'hint' }, holo
+                ? 'Drag a point on the field. "nose" here is the way the PATH runs through that point (empty: the smooth way); '
+                  + 'the robot faces its End facing, not the path.'
+                : 'Drag a point on the field. "nose" is the way the robot faces there (empty: the library picks the smooth way).'),
                 clawLine(step, i, app));
+            if (step.do === 'curveTo') {
+                const from = app.plan()[i] && app.plan()[i].from;
+                body.push(h('div', { class: 'field-row one' }, numField('End facing', step.headingDeg, 'deg', (v) => app.update(i, { headingDeg: v }),
+                    { placeholder: 'along the path', name: 'headingDeg' })));
+                body.push(h('p', { class: 'hint' }, holo
+                    ? `Slides along the curve and TURNS on its own on the way, from ${from ? `${fmt(from.headingDeg)} deg` : 'where it faces'} `
+                      + `to ${fmt(step.headingDeg)} deg (r.holoCurveTo). Only an X-drive or a mecanum drive can. Empty the box for a normal curve.`
+                    : 'Empty: the robot faces along the path, like a car (r.curveTo). Type an End facing to slide the curve '
+                      + 'while turning on its own to face that way (X-drive or mecanum).'));
+            }
             body.push(toggle('Backwards', 'the robot\'s back leads; every heading is still its nose', step.do === 'reverseCurveTo',
-                             (v) => app.update(i, { do: v ? 'reverseCurveTo' : 'curveTo' }), 'backwards'));
+                             (v) => app.update(i, { do: v ? 'reverseCurveTo' : 'curveTo', ...(v ? { headingDeg: undefined } : {}) }), 'backwards'));
             body.push(careSection(step, i, app, issuesOf));
             break;
         }

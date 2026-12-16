@@ -113,6 +113,7 @@ struct Route {
     std::string name;
     std::string park;
     std::string stop;
+    bool xDrive = false;  ///< `drive=x` on the route line: run on the X-drive stand-in (a holonomic robot: strafeTo slides)
     bool haveStart = false;
     bool relative = true;
     std::string sx, sy, sh;  ///< a FIELD start's numbers
@@ -145,8 +146,10 @@ struct KindRule {
 };
 inline constexpr KindRule kKinds[] = {
     {"driveTo", "x y face", true},   {"reverseTo", "x y face", true}, {"turnTo", "h", true},
+    {"strafeTo", "x y", true},       {"moveToPose", "x y h", true},  // a strafe with End facing: r.moveTo
     {"face", "x y", true},           {"faceAway", "x y", true},       {"curveTo", "", true},
-    {"reverseCurveTo", "", true},    {"move", "mech preset bound", false},
+    {"reverseCurveTo", "", true},    {"holoCurveTo", "h", true},  // a curve with End facing: r.holoCurveTo
+    {"move", "mech preset bound", false},
     {"startMove", "mech preset bound", false}, {"moveTo", "mech to bound", false},
     {"startMoveTo", "mech to bound", false}, {"set", "mech pos", false},
     {"run", "mech volts for", false}, {"startRun", "mech volts for", false},
@@ -261,7 +264,7 @@ inline void checkMechanismStep(const mech::MechanismTable& t, const StepWords& s
         (w.has("face") && w.at("face") != "0" && w.at("face") != "1")) {
         throw LinesError{"fail is carryOn (or skipTo=<label>, not both); face is 0 or 1"};
     }
-    if ((w.kind == "curveTo" || w.kind == "reverseCurveTo") == w.points.empty()) {
+    if ((w.kind == "curveTo" || w.kind == "reverseCurveTo" || w.kind == "holoCurveTo") == w.points.empty()) {
         throw LinesError{"a curve, and only a curve, has points"};
     }
     for (const char* k : {"mech", "preset", "pos", "label", "skipTo"}) {
@@ -293,9 +296,11 @@ inline void checkMechanismStep(const mech::MechanismTable& t, const StepWords& s
             } else if (head == "route" && !src) {
                 StepWords w = wordsOf(words);
                 src = robotSource(w.has("robot") ? w.at("robot") : "");
-                if (!src || !w.has("name") || w.kv.size() != 4) {
-                    throw LinesError{"a route line is: route robot=one|two|x|y|z name=.. park=.. stop=.."};
+                const bool xd = w.has("drive");
+                if (!src || !w.has("name") || w.kv.size() != (xd ? 5u : 4u) || (xd && w.at("drive") != "x")) {
+                    throw LinesError{"a route line is: route robot=one|two|x|y|z name=.. park=.. stop=.. [drive=x]"};
                 }
+                r.xDrive = xd;
                 r.robot = src->id;
                 r.name = decoded(w.at("name"));
                 r.park = numberAt(w, "park");
@@ -532,10 +537,19 @@ inline void callStep(Routine& r, comp::AutonContext& ctx, const StepWords& s, co
         } else {
             r.reverseTo(x, y, o);
         }
+    } else if (k == "strafeTo") {  // a slide holding the heading (export.mjs's r.strafeTo)
+        const Length x = quantity<Length>(s.at("x"));
+        const Length y = quantity<Length>(s.at("y"));
+        r.strafeTo(x, y, optionsOf(s));
+    } else if (k == "moveToPose") {  // a strafe with End facing (export.mjs's r.moveTo(math::Pose2d{x, y, h}))
+        const Length x = quantity<Length>(s.at("x"));
+        const Length y = quantity<Length>(s.at("y"));
+        const shulib::math::Angle h = degreesLiteral(s.at("h"));
+        r.moveTo(shulib::math::Pose2d{x, y, h}, optionsOf(s));
     } else if (k == "turnTo") {
         const shulib::math::Angle h = degreesLiteral(s.at("h"));
         r.turnTo(h, optionsOf(s));
-    } else if (k == "curveTo" || k == "reverseCurveTo") {
+    } else if (k == "curveTo" || k == "reverseCurveTo" || k == "holoCurveTo") {
         std::vector<shulib::motion::CurvePoint> pts;
         for (const std::vector<std::string>& p : s.points) {
             const Length x = quantity<Length>(p[0]);
@@ -548,7 +562,11 @@ inline void callStep(Routine& r, comp::AutonContext& ctx, const StepWords& s, co
             }
         }
         const std::span<const shulib::motion::CurvePoint> span{pts};
-        k == "curveTo" ? r.curveTo(span, optionsOf(s)) : r.reverseCurveTo(span, optionsOf(s));
+        if (k == "holoCurveTo") {  // a curve with End facing (export.mjs's r.holoCurveTo({...}, h))
+            r.holoCurveTo(span, degreesLiteral(s.at("h")), optionsOf(s));
+        } else {
+            k == "curveTo" ? r.curveTo(span, optionsOf(s)) : r.reverseCurveTo(span, optionsOf(s));
+        }
     } else if (k == "move" || k == "startMove") {
         const mech::PositionGoal g = presetGoal(t, s);
         const Time bound = quantity<Time>(s.at("bound"));
@@ -922,6 +940,7 @@ inline int preview(const std::string& lines) {
     }
     const route_preview::PreviewRobot robot = previewRobot(g.route.robot, &registerRoute);
     route_preview::PreviewOptions opt;
+    opt.xDrive = g.route.xDrive;
     opt.onLoop = [&robot](const route_preview::Model& lm) {
         emit(recordOf(lm, robot));
         return true;

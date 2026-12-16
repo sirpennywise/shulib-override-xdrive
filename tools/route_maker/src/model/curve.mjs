@@ -421,14 +421,24 @@ export class CurvePath {
         return this.maxCurvature > 0.0 ? 1.0 / this.maxCurvature : Number.POSITIVE_INFINITY;
     }
 
-    /** Points along the path every `step` in (for drawing and the off-field check). */
+    /** Points along the path every `step` in (for drawing and the off-field check). On a holonomic curve (`this.facing`
+     *  set: {fromDeg, turnDeg, lead}, End facing) the heading is the robot's FACING, not the path's: the turn spread
+     *  along the path as holo_curve.hpp spreads it -- each point twice, at the facing there and the facing a look-ahead
+     *  on (the robot turns between the two). */
     samples(step = 0.5) {
         const out = [];
         const L = this.length();
         const n = Math.max(1, Math.ceil(L / step));
         for (let i = 0; i <= n; ++i) {
-            const c = this.at((L * i) / n);
-            out.push({ x: c.x, y: c.y, headingDeg: c.heading * kRadToDeg, s: (L * i) / n });
+            const s = (L * i) / n;
+            const c = this.at(s);
+            if (this.facing) {
+                const f = this.facing;
+                const at = (d) => f.fromDeg + f.turnDeg * Math.min(1, Math.max(0, L > 0 ? d / L : 1));
+                out.push({ x: c.x, y: c.y, headingDeg: at(s), s }, { x: c.x, y: c.y, headingDeg: at(s + f.lead), s });
+            } else {
+                out.push({ x: c.x, y: c.y, headingDeg: c.heading * kRadToDeg, s });
+            }
         }
         return out;
     }

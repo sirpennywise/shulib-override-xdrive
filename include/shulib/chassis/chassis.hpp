@@ -289,6 +289,7 @@
 #include "shulib/math/twist2d.hpp"
 #include "shulib/motion/command_pipeline.hpp"
 #include "shulib/motion/curve_follow.hpp"
+#include "shulib/motion/holo_curve.hpp"
 #include "shulib/motion/curve_path.hpp"
 #include "shulib/motion/drive_brake.hpp"
 #include "shulib/motion/hold_pose.hpp"
@@ -607,6 +608,33 @@ public:
                                        const MotionOptions& options = {}) {
         return reverseCurveTo(std::span<const CurvePoint>{points.begin(), points.size()},
                               options);
+    }
+
+    /// The HOLONOMIC curve (motion/holo_curve.hpp, 2026-12-15): drive the smooth path through `points`
+    /// (FIELD inches, 1 to 16) WHILE turning, on its own, to end facing `endHeading` -- an X-drive or
+    /// mecanum drive slides along the curve facing any way (curveTo always faces along the path). Ends
+    /// like moveTo at (the last point, endHeading). A point's heading shapes the path, never the facing.
+    /// On a tank it cannot slide: use curveTo. PROVISIONAL (host test plant only).
+    control::ExitReason holoCurveTo(std::span<const CurvePoint> points, math::Angle endHeading,
+                                    const MotionOptions& options = {}) {
+        if (!mirror_.isIdentity() && !points.empty() && points.size() <= motion::kMaxCurvePoints) {
+            std::array<CurvePoint, motion::kMaxCurvePoints> real =
+                placeholderCurve(std::make_index_sequence<motion::kMaxCurvePoints>{});
+            for (std::size_t i = 0; i < points.size(); ++i) {
+                const math::Reflection::Point q = mirror_.apply(points[i].x, points[i].y);
+                real[i] = points[i].hasHeading ? CurvePoint{q.x, q.y, mirror_.apply(points[i].heading)}
+                                               : CurvePoint{q.x, q.y};
+            }
+            return runHoloCurve(std::span<const CurvePoint>{real.data(), points.size()}, mirror_.apply(endHeading),
+                                options);
+        }
+        return runHoloCurve(points, endHeading, options);
+    }
+
+    /// Brace-list convenience: holoCurveTo({{24_in, 12_in}, {48_in, 24_in}}, 90_deg).
+    control::ExitReason holoCurveTo(std::initializer_list<CurvePoint> points, math::Angle endHeading,
+                                    const MotionOptions& options = {}) {
+        return holoCurveTo(std::span<const CurvePoint>{points.begin(), points.size()}, endHeading, options);
     }
 
     // ── the parking + pacing verbs (C4 candidates; adopted into F6 at D2) ──────────
@@ -931,6 +959,20 @@ private:
         }
         motion::CurveFollow m{sched_.deps(), points, effectiveConfig(options),
                               options.timeout.value(), reverse};
+        return runBlocking(m);
+    }
+
+    /// holoCurveTo's body with the points as given: checked before any motion, then one HoloCurve.
+    control::ExitReason runHoloCurve(std::span<const CurvePoint> points, math::Angle endHeading,
+                                     const MotionOptions& options) {
+        options.validate();
+        SHULIB_PRECONDITION(!points.empty() && points.size() <= motion::kMaxCurvePoints,
+                            "Chassis::holoCurveTo: a holo curve takes 1 to 16 points");
+        for (const CurvePoint& p : points) {
+            SHULIB_PRECONDITION(std::isfinite(p.x.value()) && std::isfinite(p.y.value()),
+                                "Chassis::holoCurveTo: every point's x and y must be finite");
+        }
+        motion::HoloCurve m{sched_.deps(), points, endHeading, effectiveConfig(options), options.timeout.value()};
         return runBlocking(m);
     }
 

@@ -209,6 +209,10 @@ export function routeVerbs(route, robot) {
             case 'driveTo':
             case 'reverseTo':
                 return st.faceFirst ? [st.do === 'driveTo' ? 'face' : 'faceAway', st.do] : [st.do];
+            case 'strafeTo':
+                return [Number.isFinite(st.headingDeg) ? 'moveTo' : 'strafeTo'];
+            case 'curveTo':
+                return [Number.isFinite(st.headingDeg) ? 'holoCurveTo' : 'curveTo'];
             case 'forward':
                 return ['driveTo'];
             case 'backward':

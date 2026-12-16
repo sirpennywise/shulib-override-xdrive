@@ -84,7 +84,8 @@ export function stepTitle(step, robot) {
     switch (step.do) {
         case 'driveTo': return [`Drive to ${pt(step.x, step.y)}`, step.faceFirst ? 'turns to face it first' : 'straight on'];
         case 'reverseTo': return [`Back up to ${pt(step.x, step.y)}`, step.faceFirst ? 'turns its back to it first' : 'straight back'];
-        case 'strafeTo': return [`Strafe to ${pt(step.x, step.y)}`, 'slides there, still facing the same way'];
+        case 'strafeTo': return [`Strafe to ${pt(step.x, step.y)}`, Number.isFinite(step.headingDeg)
+            ? `turns to face ${n(step.headingDeg, '°')} on the way` : 'slides there, still facing the same way'];
         case 'turnTo': return [`Turn to ${n(step.headingDeg, '°')}`, 'turn in place'];
         case 'face': return [`Turn to face ${pt(step.x, step.y)}`, 'turn in place'];
         case 'faceAway': return [`Turn its back to ${pt(step.x, step.y)}`, 'turn in place'];
@@ -92,7 +93,8 @@ export function stepTitle(step, robot) {
         case 'reverseCurveTo': {
             const k = (step.points || []).length;
             return [`${step.do === 'reverseCurveTo' ? 'Curve backwards' : 'Curve'} through ${k} point${k === 1 ? '' : 's'}`,
-                    k ? `ends at ${pt(step.points[k - 1].x, step.points[k - 1].y)}` : 'no points yet'];
+                    (k ? `ends at ${pt(step.points[k - 1].x, step.points[k - 1].y)}` : 'no points yet')
+                    + (step.do === 'curveTo' && Number.isFinite(step.headingDeg) ? `, turns to face ${n(step.headingDeg, '°')} on the way` : '')];
         }
         case 'forward': return [`Drive forward ${n(step.inches, ' in')}`, 'straight on, from where it is'];
         case 'backward': return [`Back up ${n(step.inches, ' in')}`, 'straight back, from where it is'];

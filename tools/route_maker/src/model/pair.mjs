@@ -77,7 +77,12 @@ export function stepPoses(step, p) {
     if (p.curve) {
         return p.curve.samples(0.5);
     }
-    if (step.do === 'strafeTo') {  // a slide: along its line, the heading held
+    if (step.do === 'strafeTo') {  // a slide: along its line, the heading held -- or turned to its End facing on the way
+        if (p.from.headingDeg !== p.to.headingDeg) {
+            // the turn is quicker than the slide: checked turning at the start, and along the line at each end's heading
+            return [...turn(p.from.headingDeg, p.to.headingDeg, p.from), ...line(p.from, p.to, p.from.headingDeg, p.from.headingDeg),
+                    ...line(p.from, p.to, p.to.headingDeg, p.to.headingDeg)];
+        }
         return line(p.from, p.to, p.from.headingDeg, p.from.headingDeg);
     }
     const drive = ['driveTo', 'reverseTo', 'forward', 'backward'].includes(step.do);

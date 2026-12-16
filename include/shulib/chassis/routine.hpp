@@ -614,6 +614,19 @@ public:
                             const MotionOptions& options = {}) {
         return reverseCurveTo(std::span<const CurvePoint>{points.begin(), points.size()}, options);
     }
+    /// The HOLONOMIC curve (Chassis::holoCurveTo, 2026-12-15): the smooth path through `points` while
+    /// turning, on its own, to end facing `endHeading` -- an X-drive slides along the curve facing any
+    /// way. r.holoCurveTo({{-36_in, -12_in}, {-24_in, -24_in}}, 90_deg). PROVISIONAL.
+    Routine& holoCurveTo(std::span<const CurvePoint> points, math::Angle endHeading,
+                         const MotionOptions& options = {}) {
+        return motionStep("holoCurveTo", [&] { return chassis_->holoCurveTo(points, endHeading, options); });
+    }
+
+    /// Brace-list convenience: r.holoCurveTo({{24_in, 12_in}, {48_in, 24_in}}, 90_deg).
+    Routine& holoCurveTo(std::initializer_list<CurvePoint> points, math::Angle endHeading,
+                         const MotionOptions& options = {}) {
+        return holoCurveTo(std::span<const CurvePoint>{points.begin(), points.size()}, endHeading, options);
+    }
     // ═══ CURVE1: curves — END ═════════════════════════════════════════════════════════════
 
     /// Controlled stop: 0 V under Brake until the estimate certifies rest

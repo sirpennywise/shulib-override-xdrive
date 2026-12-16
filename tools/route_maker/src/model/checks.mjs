@@ -461,6 +461,12 @@ export function checkRoute(route, robots, field, ctx = {}) {
                     out.push(issue('RC26', 'error', i, 'points', 'Every curve point needs an x and a y.'));
                     break;
                 }
+                // RC27: End facing slides the curve -- only a holonomic drive (X-drive, mecanum) can.
+                if (nmb(s.headingDeg) && tank) {
+                    out.push(issue('RC27', 'error', i, 'headingDeg', 'This robot is a tank drive: it cannot turn on its own while it '
+                        + 'curves (that needs sliding). Empty End facing, or Turn after the curve.'));
+                    break;
+                }
                 if (!p.curve) {
                     break;
                 }
