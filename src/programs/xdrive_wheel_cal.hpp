@@ -7,9 +7,9 @@
 // the odometry (the tracking wheels) says it travelled. After a few runs the screen shows the wheel
 // diameter to type into src/robots/xdrive_config.hpp.
 //
-//   UP    drive FORWARD 48 in   (forward/vertical wheel)  - back sensor (16) or front sensor (18)
+//   UP    drive FORWARD 48 in   (forward/vertical wheel)  - back sensor (4) or front sensor (2)
 //   DOWN  drive BACKWARD 48 in  (forward/vertical wheel)
-//   LEFT  strafe LEFT 48 in     (sideways/horizontal wheel) - right sensor (17) or left sensor (19)
+//   LEFT  strafe LEFT 48 in     (sideways/horizontal wheel) - right sensor (3) or left sensor (1)
 //   RIGHT strafe RIGHT 48 in    (sideways/horizontal wheel)
 //   Y     clear the results     B  STOP a run / leave calibration (back to driving)
 //
@@ -44,8 +44,8 @@
 namespace shulib::bench::wheelcal {
 
 // ═══ THE NUMBERS ════════════════════════════════════════════════════════════════════
-inline constexpr std::uint8_t kFrontDistancePort = 18;  // RobotPortsList.txt
-inline constexpr std::uint8_t kBackDistancePort = 16;   // RobotPortsList.txt
+inline constexpr std::uint8_t kFrontDistancePort = 2;   // RobotPortsList.txt
+inline constexpr std::uint8_t kBackDistancePort = 4;    // RobotPortsList.txt
 inline constexpr double kRunIn = 48.0;          ///< how far one run goes, inches
 inline constexpr double kMaxSpeed = 14.0;       ///< in/s — slow, so the wheels do not slip
 inline constexpr double kMinSpeed = 3.0;        ///< in/s — the creep at the end of a run

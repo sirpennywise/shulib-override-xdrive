@@ -217,7 +217,7 @@ and the controller:
 |---|---|
 | "Away" is rotated (pushing forward goes sideways) | The zero is from a different direction. Point the robot away from you and press **Y**. |
 | Right after running the auton, the directions are off | The auton resets the robot's heading to its route start (facing 0°). Press **Y** with the robot facing away from you. |
-| It stays ROBOT-RELATIVE! even after Y | The heading still isn't trusted. Check the IMU cable (port 10) and look for an "IMU" fault on the controller. |
+| It stays ROBOT-RELATIVE! even after Y | The heading still isn't trusted. Check the IMU cable (port 5) and look for an "IMU" fault on the controller. |
 | Controller still shows the battery on row 3 | The old program is on the brain. Re-upload slot 2. |
 | Directions drift slowly over a long session | IMU drift. Press **Y** to re-zero. |
 

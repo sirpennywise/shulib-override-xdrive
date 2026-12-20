@@ -59,37 +59,40 @@ namespace shulib::bench {
 // PORTS are from RobotPortsList.txt (real). All geometry is now MEASURED (2026-12-02): motor
 // signs (drive test), green cartridges, 8.8 in drive radius, 2.75 in tracking wheels, offsets
 // from the IMU spin offset tool. Motion tuning (feedforward, PID, limits) MEASURED 2026-12-14 (.tuning below).
-// The horizontal tracking wheel is the 3-wire Optical Shaft Encoder on A/B; shulib reaches it
+// PORTS re-read from RobotPortsList.txt 2026-12-20 (new frame): the tracking wheels SWAPPED sensors.
+// The VERTICAL (forward) tracking wheel is the 3-wire Optical Shaft Encoder on A/B; shulib reaches it
 // through the reserved stand-in smart port hal::kAdiPodStandInPort (21) — see hal/adi_pod.hpp.
 // Nothing may be plugged into smart port 21.
-// No GPS on this robot. The FRONT (18) and BACK (16) distance sensors are not declared: shulib's
+// No GPS on this robot. The FRONT (2) and BACK (4) distance sensors are not declared: shulib's
 // wall reset only has LEFT/RIGHT slots.
 inline constexpr config::RobotConfig kInventedXDrive{
     .identity = {.name = "Our X-drive"},
     .drivetrain = {.kind = config::DrivetrainKind::XDrive,
-                   // FL 1, BL 11, BR 12, FR 2 (x_drive.hpp's wheel order). Signs: + = the
+                   // FL 12, BL 11, BR 10, FR 9 (x_drive.hpp's wheel order). Signs: + = the
                    // wheel pushes the robot counter-clockwise (x_drive.hpp's convention).
-                   .xdrive = {.ports = {-1, -11, -12, -2},  // signs from drive test 2026-12-02
+                   .xdrive = {.ports = {-12, -11, -10, -9},  // signs from drive test 2026-12-02 (old frame) -- re-check
                               .cartridge = hal::MotorCartridge::Green,  // confirmed 2026-12-02: green (200 rpm)
-                              .imuPort = 10,
+                              .imuPort = 5,
                               .driveRadius = units::Length{8.8}}},  // measured 2026-12-02: centre to wheel, in
     .odometry = {.kind = config::OdometryKind::TrackingWheels,
-                 // Vertical (forward-rolling) wheel: V5 Rotation sensor on port 20.
-                 .wheels = {.forward = {.port = 20,
+                 // Vertical (forward-rolling) wheel: Optical Shaft Encoder on A/B.
+                 // Diameters and offsets below are from the OLD frame -- re-run the offset tool
+                 // and the wheel calibration on the new frame.
+                 .wheels = {.forward = {.port = hal::kAdiPodStandInPort,
                                         // 2.75 in wheel; EFFECTIVE diameter from the wheel
                                         // calibration (X in the X-drive program, 2026-12-14)
                                         .wheelDiameter = units::Length{2.821},
                                         // offset tool -0.61 (measured assuming 2.75), x 2.821/2.75
                                         .offset = units::Length{-0.63}},  // +LEFT
-                            // Horizontal (sideways-rolling) wheel: Optical Shaft Encoder on A/B.
-                            .lateral = {.port = hal::kAdiPodStandInPort,
+                            // Horizontal (sideways-rolling) wheel: V5 Rotation sensor on port 20.
+                            .lateral = {.port = 20,
                                         // 2.75 in wheel; EFFECTIVE diameter from the wheel
                                         // calibration (X in the X-drive program, 2026-12-14)
                                         .wheelDiameter = units::Length{2.7903},
                                         // offset tool 5.86 (measured assuming 2.75), x 2.7903/2.75
                                         .offset = units::Length{5.95}}}},  // +FORWARD
     .sensors = {.gps = {.present = false},
-                .walls = {.left = {.port = 19}, .right = {.port = 17}}},  // mounts UNSET until measured
+                .walls = {.left = {.port = 1}, .right = {.port = 3}}},  // mounts UNSET until measured
     // MOTION TUNING — measured 2026-12-14 with the DRIVE TUNER (UP in the X-drive program,
     // src/programs/xdrive_tune.hpp). Every other motion number is still the library's default.
     .tuning = {.motion = {
