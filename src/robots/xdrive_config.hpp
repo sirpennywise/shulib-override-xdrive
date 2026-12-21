@@ -97,7 +97,7 @@ inline constexpr config::RobotConfig kInventedXDrive{
                    // DRIVE TUNER on the new frame, 2026-12-20.
                    // Feedforward: volts = 0.63 + 0.3326 x wheel speed (in/s), from the FEEDFORWARD test.
                    .wheelFf = {.kS = 0.63, .kV = 0.3326, .kA = 0.0},
-                   .translation = {.kP = 4.5, .kD = 0.05},  // DRIVE PID test
+                   .translation = {.kP = 4.5, .kD = 0.0},  // DRIVE PID test, re-run 2026-12-20 at the 5.2 in radius
                    .heading = {.kP = 6.0, .kD = 0.0},  // TURN PID test, re-run at the 5.1 in radius (kD 0 / 0.05 across two runs)
                    // Limits: top wheel speed 31.2 in/s; forward = 31.2 x sqrt(2);
                    // turning = 31.2 / 5.2 in drive radius.
