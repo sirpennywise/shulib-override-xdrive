@@ -81,14 +81,14 @@ inline constexpr config::RobotConfig kInventedXDrive{
                  .wheels = {.forward = {.port = hal::kAdiPodStandInPort,
                                         // 2.75 in wheel; EFFECTIVE diameter from the wheel
                                         // calibration (X in the X-drive program, 2026-12-14)
-                                        .wheelDiameter = units::Length{2.821},
+                                        .wheelDiameter = units::Length{2.8086},  // new frame 2026-12-20: wheel cal, 4 runs +-0.7%
                                         // offset tool -0.61 (measured assuming 2.75), x 2.821/2.75
                                         .offset = units::Length{-0.63}},  // +LEFT
                             // Horizontal (sideways-rolling) wheel: V5 Rotation sensor on port 18.
                             .lateral = {.port = 18,
                                         // 2.75 in wheel; EFFECTIVE diameter from the wheel
                                         // calibration (X in the X-drive program, 2026-12-14)
-                                        .wheelDiameter = units::Length{2.7903},
+                                        .wheelDiameter = units::Length{2.8339},  // new frame 2026-12-20: wheel cal, 2 runs +-0.2%
                                         // offset tool 5.86 (measured assuming 2.75), x 2.7903/2.75
                                         .offset = units::Length{5.95}}}},  // +FORWARD
     .sensors = {.gps = {.present = false},
