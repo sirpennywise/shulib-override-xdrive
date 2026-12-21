@@ -67,6 +67,7 @@ inline constexpr double kFfWindowStart = 0.25;  ///< s: the speed is measured af
 inline constexpr double kFfRunTime = 0.8;       ///< s: ... until this,
 inline constexpr double kFfFarStop = kLaneIn - 6.0;  ///< in from the start: a forward run cuts power here (it coasts ~3-4 in)
 inline constexpr double kFfNearStop = 5.0;           ///< in: a run back toward the start cuts power here (2.0 overran the fence behind at 7 V on the light 2026-12 frame)
+inline constexpr double kFfHeadingHoldVoltsPerRad = 12.0;  ///< 5 deg off -> ~1 V of correction
 inline constexpr double kFfMinWindow = 0.12;         ///< s: a shorter steady stretch measures nothing
 inline constexpr double kSpinWindowStart = 0.5;
 inline constexpr double kSpinRunTime = 1.2;
@@ -209,13 +210,16 @@ private:
         r_.chassis().cancel();  // 0 V + brake
     }
     /// The signed motor pattern for a body direction: wheel i gets sign(coefficient_i) x volts.
-    void applyPattern(const math::ChassisSpeeds& unit, double volts) {
+    /// `turnVolts` adds a spin pattern on top (+ = counter-clockwise), for holding heading.
+    void applyPattern(const math::ChassisSpeeds& unit, double volts, double turnVolts = 0.0) {
         const kinematics::WheelSpeeds w = r_.chassis().deps().kinematics->toWheels(unit);
+        const kinematics::WheelSpeeds t = r_.chassis().deps().kinematics->toWheels(
+            math::ChassisSpeeds{units::Velocity{0.0}, units::Velocity{0.0}, units::AngularVelocity{1.0}});
+        const auto sgn = [](double c) { return c > 1e-9 ? 1.0 : (c < -1e-9 ? -1.0 : 0.0); };
         const auto motors = r_.context().driveMotors();
         for (int i = 0; i < w.size() && static_cast<std::size_t>(i) < motors.size(); ++i) {
-            const double c = w[i].value();
             motors[static_cast<std::size_t>(i)]->setVoltage(
-                units::Voltage{c > 1e-9 ? volts : (c < -1e-9 ? -volts : 0.0)});
+                units::Voltage{sgn(w[i].value()) * volts + sgn(t[i].value()) * turnVolts});
         }
     }
     /// |coefficient| of the first wheel for a unit body command (sqrt(2)/2 forward, R spinning).
@@ -320,7 +324,12 @@ private:
         const double t0 = now();
         double wT = -1.0, wX = 0.0, endT = t0, endX = 0.0;
         while (cause_ == nullptr) {
-            applyPattern(unit, volts);
+            // Straight runs hold the start heading (P only): equal volts on every wheel drifted the
+            // heading enough to trip the side fence (2026-12-20). Both sides change by the same
+            // amount, so the average wheel speed the fit reads is unchanged.
+            const double hold =
+                spin ? 0.0 : kFfHeadingHoldVoltsPerRad * r_.localizer().pose().heading().errorTo(start.heading());
+            applyPattern(unit, volts, hold);
             tick();
             const double t = now() - t0;
             const math::Angle h = r_.localizer().pose().heading();
