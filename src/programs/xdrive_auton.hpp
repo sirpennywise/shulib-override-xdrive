@@ -13,8 +13,7 @@
 // with the RunGuard as its pacer (xdrive_program.cpp), and AbortPacer below sits under the guard,
 // so a button press reaches a running motion within one 10 ms tick.
 //
-// THE ROUTE is the route maker's "skills" (src/team/skills_route.cpp; replaced 2026-12-14), copied here for the X-drive
-// WITHOUT ITS TWO CLAW STEPS -- this robot has no claw. Change it here (the route maker writes only
+// THE ROUTE is the route maker's "skills" (replaced 2026-12-20), copied here for the X-drive. Change it here (the route maker writes only
 // skills_route.cpp, which only robot one's and robot two's programs use).
 //
 // A start-of-run release (not a press) because a HELD button aborts the countdown.
@@ -43,22 +42,29 @@ namespace shulib::bench::xauton {
 
 using namespace units::literals;
 
-// ═══ THE ROUTE ("skills", from the route maker, without the claw; replaced 2026-12-14) ═════
+// ═══ THE ROUTE ("skills", from the route maker; replaced 2026-12-20) ═════
 inline chassis::RoutineResult skillsSteps(competition::AutonContext& ctx) {
     chassis::Routine r{ctx, "skills"};
 
-    // (Route maker steps 1 and 2 — claw "closed", then "open" — left out: the X-drive has no claw.)
+    // Step 1 — CURVE through (-32.133, 0), (-14.542, -28.043), (0, -39.459), (15.215, -28.979), (15.68,
+    //   -6.618), (9.949, 12), (-4.316, 24), (-38.729, 12) in, ending at (-56.778, -12) in, at most 8 s, at
+    //   most 44.1 in/s, turning at most 344 deg/s, arriving within 0.5 in.
+    r.curveTo({{-32.133_in, 0_in}, {-14.542_in, -28.043_in}, {0_in, -39.459_in}, {15.215_in, -28.979_in},
+               {15.68_in, -6.618_in}, {9.949_in, 12_in}, {-4.316_in, 24_in}, {-38.729_in, 12_in},
+               {-56.778_in, -12_in}},
+              {.timeout = 8_s, .maxLinearSpeed = 44.1_in / 1_s,
+               .maxAngularSpeed = units::AngularVelocity{344 * math::Angle::kPi / 180.0},  // at most 344 deg/s
+               .positionTolerance = 0.5_in});
 
-    // Step 3 — CURVE through (-33.892, -1.127), (-24, -21.673) in, ending at (-24, -24) in.
-    r.curveTo({{-33.892_in, -1.127_in}, {-24_in, -21.673_in}, {-24_in, -24_in}});
+    // Step 2 — STRAFE to (-16.49, -3.561) in: about 41.2 in, sliding straight there, still facing -126.945
+    //   deg.
+    r.strafeTo(-16.49_in, -3.561_in);
 
-    // Step 4 — CURVE through (-44.793, -43.685), (-60, -36), (-60, -22.826), (-55.066, -8.57), (-30.957,
-    //   -12), (-27.393, -32.469), (-41.02, -42.113), (-38.713, -56.369), (-22.885, -61.61), (-6.638,
-    //   -55.635), (-3.493, -42.532), (-12, -33.727) in, ending at (-22.361, -24) in.
-    r.curveTo({{-44.793_in, -43.685_in}, {-60_in, -36_in}, {-60_in, -22.826_in}, {-55.066_in, -8.57_in},
-               {-30.957_in, -12_in}, {-27.393_in, -32.469_in}, {-41.02_in, -42.113_in}, {-38.713_in, -56.369_in},
-               {-22.885_in, -61.61_in}, {-6.638_in, -55.635_in}, {-3.493_in, -42.532_in}, {-12_in, -33.727_in},
-               {-22.361_in, -24_in}});
+    // Step 3 — CURVE through (-4.282, -15.524), (7.686, -31.912), (3.16, -55.569), (-12, -60.455), (-36,
+    //   -55.98), (-42.096, -38.701) in, ending at (-24, -20.392) in, at most 10 s, at most 44.1 in/s.
+    r.curveTo({{-4.282_in, -15.524_in}, {7.686_in, -31.912_in}, {3.16_in, -55.569_in}, {-12_in, -60.455_in},
+               {-36_in, -55.98_in}, {-42.096_in, -38.701_in}, {-24_in, -20.392_in}},
+              {.timeout = 10_s, .maxLinearSpeed = 44.1_in / 1_s});
 
     return r.result();
 }
