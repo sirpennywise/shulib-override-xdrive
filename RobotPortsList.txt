@@ -7,7 +7,7 @@ Rear Right Motor - Port 10
 
 2.75" Tracking Wheels
 Vertical Tracking Wheel - 3 wire ports A and B  
-Horizontal Tracking Wheel - Port 20
+Horizontal Tracking Wheel - Port 18
 
 Distance Sensors
 Front - Port 2

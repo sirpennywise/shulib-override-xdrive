@@ -84,8 +84,8 @@ inline constexpr config::RobotConfig kInventedXDrive{
                                         .wheelDiameter = units::Length{2.821},
                                         // offset tool -0.61 (measured assuming 2.75), x 2.821/2.75
                                         .offset = units::Length{-0.63}},  // +LEFT
-                            // Horizontal (sideways-rolling) wheel: V5 Rotation sensor on port 20.
-                            .lateral = {.port = 20,
+                            // Horizontal (sideways-rolling) wheel: V5 Rotation sensor on port 18.
+                            .lateral = {.port = 18,
                                         // 2.75 in wheel; EFFECTIVE diameter from the wheel
                                         // calibration (X in the X-drive program, 2026-12-14)
                                         .wheelDiameter = units::Length{2.7903},
