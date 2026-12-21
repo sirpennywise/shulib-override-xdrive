@@ -98,9 +98,7 @@ inline constexpr config::RobotConfig kInventedXDrive{
                    // Feedforward: volts = 0.69 + 0.3284 x wheel speed (in/s), from the FEEDFORWARD test.
                    .wheelFf = {.kS = 0.69, .kV = 0.3284, .kA = 0.0},
                    .translation = {.kP = 4.5, .kD = 0.05},  // DRIVE PID test
-                   // TURN PID test: kP 3.0, kD 0 -- but it ran with the OLD 8.8 in drive radius, so
-                   // re-run TURN PID now that the radius is 5.1.
-                   .heading = {.kP = 3.0},
+                   .heading = {.kP = 6.0, .kD = 0.05},  // TURN PID test, re-run at the 5.1 in radius
                    // Limits: top wheel speed 31.4 in/s; forward = 31.4 x sqrt(2);
                    // turning = 31.4 / 5.1 in drive radius.
                    .maxLinearSpeed = units::Velocity{44.4},

@@ -25,7 +25,13 @@ class AdiEncoderRotation final : public IRotation {
 public:
     /// `top`/`bottom` are 3-wire ports 'A'..'H' (an adjacent pair).
     AdiEncoderRotation(std::uint8_t top, std::uint8_t bottom, bool reversed = false)
-        : enc_{top, bottom, reversed} {}
+        : enc_{top, bottom, reversed} {
+        // The first read after init can be garbage (seen 2026-12-20: a -8.6e6 in jump at t=0.37,
+        // ODO_STUCK on every boot). Let the 3-wire port finish configuring, then zero it.
+        // shortcut: a fixed 50 ms wait, upgrade to polling for a sane value if 50 ms ever isn't enough.
+        ::pros::delay(50);
+        enc_.reset();
+    }
 
     [[nodiscard]] units::AngleDim position() const override {
         const std::int32_t ticks = enc_.get_value();
