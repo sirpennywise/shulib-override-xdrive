@@ -69,9 +69,9 @@ inline competition::AutonEntry skillsEntry() {
     e.name = "skills";
     e.kind = competition::AutonKind::Skills;
     e.routine = &skillsSteps;
-    // Back against the left wall: the wall's inner face is at -70.205 in and the X-drive is a 19.5 in square
-    // (35-hole C-channel + 1 in each side), so its centre is 9.75 in out: -60.455 (was -62.705, a 15 in robot's).
-    e.start = competition::StartPose::field(-60.455_in, 0_in, 0_deg);  // facing 0 deg (toward the right wall)
+    // Back against the left wall: the wall's inner face is at -70.205 in and the new 12 in frame's centre is
+    // ~6 in from its back (measured 2026-12-20), so -64.205 (was -60.455, the old 19.5 in robot's).
+    e.start = competition::StartPose::field(-64.205_in, 0_in, 0_deg);  // facing 0 deg (toward the right wall)
     e.endActionAt = 57_s;  // still running at 57 s? it is stopped, and the end action (a brake) starts
     e.hardStopAt = 59_s;   // everything stops, 1 s before the run's 60 s
     return e;
