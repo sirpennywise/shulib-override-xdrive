@@ -73,7 +73,7 @@ inline constexpr config::RobotConfig kInventedXDrive{
                    .xdrive = {.ports = {-12, -11, -10, -9},  // signs from drive test 2026-12-02 (old frame); drive and strafe checked by hand 2026-12-20
                               .cartridge = hal::MotorCartridge::Green,  // confirmed 2026-12-02: green (200 rpm)
                               .imuPort = 5,
-                              .driveRadius = units::Length{8.8}}},  // measured 2026-12-02: centre to wheel, in
+                              .driveRadius = units::Length{5.1}}},  // new frame 2026-12-20: drive tuner spins (R)
     .odometry = {.kind = config::OdometryKind::TrackingWheels,
                  // Vertical (forward-rolling) wheel: Optical Shaft Encoder on A/B.
                  .wheels = {.forward = {.port = hal::kAdiPodStandInPort,
@@ -94,17 +94,18 @@ inline constexpr config::RobotConfig kInventedXDrive{
     // MOTION TUNING — measured 2026-12-14 with the DRIVE TUNER (UP in the X-drive program,
     // src/programs/xdrive_tune.hpp). Every other motion number is still the library's default.
     .tuning = {.motion = {
-                   // Feedforward: volts = 0.87 + 0.3177 x wheel speed (in/s), from the FEEDFORWARD test.
-                   .wheelFf = {.kS = 0.87, .kV = 0.3177, .kA = 0.0},
-                   // TURN PID test: heading kP 6.0, kD 0 (best of the sweep).
-                   .translation = {.kP = 4.5},  // DRIVE PID test: translation kP 4.5, kD 0
-                   .heading = {.kP = 6.0},
-                   // Limits the tuner ran with: top wheel speed 31.9 in/s (the fit at 11 V);
-                   // forward = 31.9 x sqrt(2) (an X-drive goes sqrt(2) faster than its wheels);
-                   // turning = 31.9 / 8.8 in drive radius.
-                   .maxLinearSpeed = units::Velocity{45.1},
-                   .maxAngularSpeed = units::AngularVelocity{3.62},
-                   .maxWheelSpeed = units::Velocity{31.9}}},
+                   // DRIVE TUNER on the new frame, 2026-12-20.
+                   // Feedforward: volts = 0.69 + 0.3284 x wheel speed (in/s), from the FEEDFORWARD test.
+                   .wheelFf = {.kS = 0.69, .kV = 0.3284, .kA = 0.0},
+                   .translation = {.kP = 4.5, .kD = 0.05},  // DRIVE PID test
+                   // TURN PID test: kP 3.0, kD 0 -- but it ran with the OLD 8.8 in drive radius, so
+                   // re-run TURN PID now that the radius is 5.1.
+                   .heading = {.kP = 3.0},
+                   // Limits: top wheel speed 31.4 in/s; forward = 31.4 x sqrt(2);
+                   // turning = 31.4 / 5.1 in drive radius.
+                   .maxLinearSpeed = units::Velocity{44.4},
+                   .maxAngularSpeed = units::AngularVelocity{6.16},
+                   .maxWheelSpeed = units::Velocity{31.4}}},
 };
 
 }  // namespace shulib::bench
