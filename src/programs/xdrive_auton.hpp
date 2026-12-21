@@ -18,6 +18,7 @@
 //
 // A start-of-run release (not a press) because a HELD button aborts the countdown.
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <span>
@@ -97,8 +98,10 @@ public:
         guard_ = &guard;
         master_ = &master;
     }
-    void arm() noexcept {
+    /// `sticks`: a stick pushed past 0.2 also stops it (the return-home macro, xdrive_home.hpp).
+    void arm(bool sticks = false) noexcept {
         armed_ = true;
+        sticks_ = sticks;
         cause_ = nullptr;
     }
     void disarm() noexcept { armed_ = false; }
@@ -116,6 +119,11 @@ public:
                     if (master_->pressed(static_cast<hal::ControllerButton>(b))) {
                         why = "a controller button was pressed";
                         break;
+                    }
+                }
+                for (int a = 0; sticks_ && why == nullptr && a <= static_cast<int>(hal::ControllerAxis::RightY); ++a) {
+                    if (std::abs(master_->axis(static_cast<hal::ControllerAxis>(a))) > 0.2) {
+                        why = "a stick was moved";
                     }
                 }
             }
@@ -136,6 +144,7 @@ private:
     sequence::RunGuard* guard_ = nullptr;
     const hal::IController* master_ = nullptr;
     bool armed_ = false;
+    bool sticks_ = false;
     const char* cause_ = nullptr;
 };
 

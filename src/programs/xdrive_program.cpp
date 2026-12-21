@@ -41,6 +41,7 @@
 
 #include "programs/xdrive_program.hpp"
 #include "programs/xdrive_auton.hpp"
+#include "programs/xdrive_home.hpp"
 #include "programs/xdrive_tune.hpp"
 #include "programs/xdrive_wheel_cal.hpp"
 
@@ -555,21 +556,23 @@ void runXdrive() {
     bool calRequested = false;
     bool autonRequested = false;
     bool tuneRequested = false;
+    bool homeRequested = false;
     while (true) {
         calRequested = false;
         autonRequested = false;
         tuneRequested = false;
+        homeRequested = false;
         bool aWasDown = master.pressed(hal::ControllerButton::A);
         bool aIgnore = aWasDown;
         teleop::runDriverControl(
             r.chassis(), *st.master, st.devices->pacer(), st.shaper, kLoopConfig,
-            [&calRequested, &autonRequested, &tuneRequested] {
-                return calRequested || autonRequested || tuneRequested
+            [&calRequested, &autonRequested, &tuneRequested, &homeRequested] {
+                return calRequested || autonRequested || tuneRequested || homeRequested
                        || pros::c::competition_is_disabled() != 0;
             },
             [&r] { return driverHeading(r); },
             [&clock, &faultDisplay, &paintPose, &pollLedTouch, &calButton, &calRequested,
-             &autonRequested, &aWasDown, &aIgnore, &tuneButton, &tuneRequested,
+             &autonRequested, &aWasDown, &aIgnore, &tuneButton, &tuneRequested, &homeRequested,
              &master, &r, &st, &paintDriveMode, &modeButton](const math::ChassisSpeeds&, bool,
                                                  const teleop::DriveShaperState& shaped) {
                 faultDisplay.update(clock.now());
@@ -606,11 +609,18 @@ void runXdrive() {
                     autonRequested = true;
                 }
                 aWasDown = aDown;
+                // L1 + R1 together: RETURN HOME to the auton start (src/programs/xdrive_home.hpp).
+                if (master.pressed(hal::ControllerButton::L1) && master.pressed(hal::ControllerButton::R1)) {
+                    homeRequested = true;
+                }
             });
-        if (!calRequested && !autonRequested && !tuneRequested) {
+        if (!calRequested && !autonRequested && !tuneRequested && !homeRequested) {
             return;  // the field disabled the robot
         }
-        if (autonRequested) {
+        if (homeRequested) {
+            xhome::run(r, *st.guard, *st.abort, master, st.devices->distance(xhome::kBackPort),
+                       st.devices->telemetry());
+        } else if (autonRequested) {
             xauton::runOnce(r, *st.guard, *st.abort, master, st.devices->telemetry());
         } else if (tuneRequested) {
             xtune::runTuner(r, *st.devices, master);
