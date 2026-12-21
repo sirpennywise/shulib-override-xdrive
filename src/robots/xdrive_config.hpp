@@ -70,27 +70,25 @@ inline constexpr config::RobotConfig kInventedXDrive{
     .drivetrain = {.kind = config::DrivetrainKind::XDrive,
                    // FL 12, BL 11, BR 10, FR 9 (x_drive.hpp's wheel order). Signs: + = the
                    // wheel pushes the robot counter-clockwise (x_drive.hpp's convention).
-                   .xdrive = {.ports = {-12, -11, -10, -9},  // signs from drive test 2026-12-02 (old frame) -- re-check
+                   .xdrive = {.ports = {-12, -11, -10, -9},  // signs from drive test 2026-12-02 (old frame); drive and strafe checked by hand 2026-12-20
                               .cartridge = hal::MotorCartridge::Green,  // confirmed 2026-12-02: green (200 rpm)
                               .imuPort = 5,
                               .driveRadius = units::Length{8.8}}},  // measured 2026-12-02: centre to wheel, in
     .odometry = {.kind = config::OdometryKind::TrackingWheels,
                  // Vertical (forward-rolling) wheel: Optical Shaft Encoder on A/B.
-                 // Diameters and offsets below are from the OLD frame -- re-run the offset tool
-                 // and the wheel calibration on the new frame.
                  .wheels = {.forward = {.port = hal::kAdiPodStandInPort,
                                         // 2.75 in wheel; EFFECTIVE diameter from the wheel
                                         // calibration (X in the X-drive program, 2026-12-14)
                                         .wheelDiameter = units::Length{2.8086},  // new frame 2026-12-20: wheel cal, 4 runs +-0.7%
-                                        // offset tool -0.61 (measured assuming 2.75), x 2.821/2.75
-                                        .offset = units::Length{-0.63}},  // +LEFT
+                                        // offset tool 2026-12-20 (new frame): CCW -0.43 / CW -0.48
+                                        .offset = units::Length{-0.45}},  // +LEFT
                             // Horizontal (sideways-rolling) wheel: V5 Rotation sensor on port 18.
                             .lateral = {.port = 18,
                                         // 2.75 in wheel; EFFECTIVE diameter from the wheel
                                         // calibration (X in the X-drive program, 2026-12-14)
                                         .wheelDiameter = units::Length{2.8339},  // new frame 2026-12-20: wheel cal, 2 runs +-0.2%
-                                        // offset tool 5.86 (measured assuming 2.75), x 2.7903/2.75
-                                        .offset = units::Length{5.95}}}},  // +FORWARD
+                                        // offset tool 2026-12-20 (new frame): CCW -1.11 / CW -1.14
+                                        .offset = units::Length{-1.12}}}},  // +FORWARD
     .sensors = {.gps = {.present = false},
                 .walls = {.left = {.port = 1}, .right = {.port = 3}}},  // mounts UNSET until measured
     // MOTION TUNING — measured 2026-12-14 with the DRIVE TUNER (UP in the X-drive program,
