@@ -23,6 +23,6 @@ inline constexpr std::uint8_t kAdiPodBottomPort = 'B';
 
 /// Flip if the wheel counts the wrong way (push the robot LEFT by hand: the lateral reading
 /// should go UP; forward-rolling wheel: push FORWARD, reading should go UP).
-inline constexpr bool kAdiPodReversed = false;
+inline constexpr bool kAdiPodReversed = true;  // 2026-12-20: forward wheel on the new frame counted backwards
 
 }  // namespace shulib::hal
