@@ -31,6 +31,7 @@
 #include "shulib/competition/auton_registry.hpp"
 #include "shulib/competition/match_runner.hpp"
 #include "shulib/hal/controller.hpp"
+#include "shulib/hal/distance.hpp"
 #include "shulib/hal/mechanism.hpp"
 #include "shulib/hal/telemetry_sink.hpp"
 #include "shulib/math/angle.hpp"
@@ -104,7 +105,14 @@ public:
         sticks_ = sticks;
         cause_ = nullptr;
     }
-    void disarm() noexcept { armed_ = false; }
+    void disarm() noexcept {
+        armed_ = false;
+        wallGuard_ = nullptr;
+    }
+    /// While set, a confident back-sensor reading under kWallGuardIn also stops it (return home's
+    /// legs; cleared for its final, sensor-driven back-up and on disarm).
+    void guardWall(const hal::IDistance* back) noexcept { wallGuard_ = back; }
+    static constexpr double kWallGuardIn = 4.0;
     [[nodiscard]] const char* cause() const noexcept { return cause_; }
 
     void pace() override {
@@ -120,6 +128,10 @@ public:
                         why = "a controller button was pressed";
                         break;
                     }
+                }
+                if (why == nullptr && wallGuard_ != nullptr && wallGuard_->confidence() > 0.3
+                    && wallGuard_->distance().value() > 0.3 && wallGuard_->distance().value() < kWallGuardIn) {
+                    why = "the back sensor saw the wall too close";
                 }
                 for (int a = 0; sticks_ && why == nullptr && a <= static_cast<int>(hal::ControllerAxis::RightY); ++a) {
                     if (std::abs(master_->axis(static_cast<hal::ControllerAxis>(a))) > 0.2) {
@@ -145,6 +157,7 @@ private:
     const hal::IController* master_ = nullptr;
     bool armed_ = false;
     bool sticks_ = false;
+    const hal::IDistance* wallGuard_ = nullptr;
     const char* cause_ = nullptr;
 };
 

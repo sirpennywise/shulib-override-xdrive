@@ -580,8 +580,15 @@ void runXdrive() {
                 // heading is trusted this boot (the IMU done calibrating). Once per boot: after that
                 // only Y moves it. It also clears a fallback latched during the IMU's boot window.
                 if (!st.driverZeroSet) {
-                    const teleop::HeadingSample h = driverHeading(r);
-                    if (h.trusted) {
+                    teleop::HeadingSample h = driverHeading(r);
+                    if (h.trusted && r.localizer().qualityClass() != localization::Localizer::Quality::Uninitialized) {
+                        // The robot is switched on at the AUTON START (back on the left wall, centred,
+                        // facing the right wall): seat that field pose, so return-home (L1+R1) knows
+                        // where it is before any auton has run. 2026-12-21: from (0, 0) it hit the wall.
+                        const math::Pose2d start = xauton::skillsEntry().start.pose();
+                        r.chassis().setPose(start);
+                        r.localizer().reseatHeading(start.heading());
+                        h = driverHeading(r);
                         st.shaper.rezero(h.radians);
                         st.driverZeroSet = true;
                     }

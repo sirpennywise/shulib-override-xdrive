@@ -150,6 +150,7 @@ inline void run(robot::Robot& r, sequence::RunGuard& guard, xauton::AbortPacer& 
 
     const char* result = "home: done";
     abort.arm(/*sticks=*/true);
+    abort.guardWall(back);
     sequence::RunGuardConfig cfg{};
     cfg.endActionAt = 20.0_s;
     cfg.hardStopAt = 20.5_s;
@@ -176,7 +177,8 @@ inline void run(robot::Robot& r, sequence::RunGuard& guard, xauton::AbortPacer& 
                 const bool last = i + 1 == pl.n;
                 const control::ExitReason e =
                     ch.strafeTo(units::Length{w.x}, units::Length{w.y},
-                                {.timeout = units::Time{1.5 + dist / 20.0},
+                                {.timeout = units::Time{1.5 + dist / 15.0},
+                                 .maxLinearSpeed = units::Velocity{30.0},
                                  .positionTolerance = units::Length{last ? 1.0 : 2.5}});
                 if (guard.expired()) {
                     return;
@@ -190,6 +192,7 @@ inline void run(robot::Robot& r, sequence::RunGuard& guard, xauton::AbortPacer& 
                 }
                 at = w;
             }
+            abort.guardWall(nullptr);  // the back-up below stops on the sensor itself
             backToWall(r, guard, abort, back, line, result);
         },
         [] {});
