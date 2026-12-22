@@ -181,7 +181,8 @@ function runOf(id, rec, names = [], field = null) {
     const ps = rec.pageSteps || [];
     let notes = (rec.field || []).map((f) => ({ ...f, at: stepOfPace(ps, f.s) }));
     if (field && field.obstacles) {  // the engine's Loader check is the plain square: the page's own (with the open front) judges Loaders
-        notes = notes.filter((f) => !(f.kind === 'THROUGH' && f.element === 'Loader'));
+        const own = (field.bays || {})[rec.robot];  // the Robot outline tool: the page's own outline judges every structure
+        notes = notes.filter((f) => !(f.kind === 'THROUGH' && (f.element === 'Loader' || (own && own.custom && !/wall/i.test(String(f.element))))));
     }
     const mine = field && field.obstacles ? runThrough(rec.samples || [], field.obstacles, field.size || 15, (field.bays || {})[rec.robot] || null) : null;
     const theirs = notes.find((f) => f.kind === 'THROUGH');

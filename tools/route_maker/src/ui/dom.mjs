@@ -111,6 +111,7 @@ const PATHS = {
     arm: 'M4 20h7M7 20l4-8 8-5M11 12h.01',
     motor: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM5 12a7 7 0 0 1 12-4.9M19 12a7 7 0 0 1-12 4.9M17 3.5v3.6h-3.6M7 20.5v-3.6h3.6',
     piston: 'M3 8h10v8H3ZM13 12h6M19 8v8',
+    outline: 'M8 4h8a4 4 0 0 1 4 4v3l-2 2 2 2v1a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4ZM12 8v4m-2-2 2-2 2 2',  // the Robot outline tool
 };
 
 /** An icon's path (24 x 24), for drawing inside the field's own SVG (RMP1-J's badges). */

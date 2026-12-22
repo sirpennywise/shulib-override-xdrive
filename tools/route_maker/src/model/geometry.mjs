@@ -64,3 +64,16 @@ export function squareCorners(x, y, headingDeg, size) {
     const at = (fx, fy) => ({ x: x + fx * c - fy * s, y: y + fx * s + fy * c });
     return [at(h, h), at(h, -h), at(-h, -h), at(-h, h)];
 }
+
+/**
+ * The robot's body at pose (x, y, headingDeg) as field points: `body` a number is the side of its plain square
+ * (squareCorners), or {poly} its own outline (the Robot outline tool: [[x, y]], x forward, y to its left, inches).
+ */
+export function bodyCorners(x, y, headingDeg, body) {
+    if (typeof body === 'number') {
+        return squareCorners(x, y, headingDeg, body);
+    }
+    const c = Math.cos(headingDeg * DEG);
+    const s = Math.sin(headingDeg * DEG);
+    return body.poly.map(([fx, fy]) => ({ x: x + fx * c - fy * s, y: y + fx * s + fy * c }));
+}

@@ -25,6 +25,7 @@ import { stepPoses, reflect } from './pair.mjs';
 import { startPose } from './route.mjs';
 import { fmt } from './numbers.mjs';
 import { robotName } from './robot_names.mjs';
+import { outlineOf } from './outline.mjs';
 
 /** D4: real overlap past this (in) is red; less is touching. */
 export const TOUCH_IN = 0.5;
@@ -35,6 +36,10 @@ export const THROUGH_IN = 1.0;
 const EPS = 0.01;
 const NOISE = 1e-9;  // floating point: a limit met exactly is not past it
 const DEG = 180 / Math.PI;
+/** Robot outline tool: how far the robot reaches from its centre (its own outline's, or its square's corner). */
+const reachFor = (size, bay) => (bay && bay.custom ? bay.reach : size / Math.SQRT2);
+/** The words for the robot's body in a message. */
+const shapeWords = (size, bay) => (bay && bay.custom ? 'outline' : `${size} in square`);
 
 const ARC_DEG = 3;  // the bay's back drawn and checked as chords: within 0.0011 in of a 3.22 in circle
 const polyOf = (o) => o.footprint.map(([x, y]) => ({ x, y }));
@@ -119,6 +124,10 @@ function hull(points) {
 
 /** RMP1-Q: a robot's open front bay {f, lip, body} (robots.json frontBay), or null: none, or not open at its front. */
 export function frontBayOf(robot) {
+    const own = robot && outlineOf(robot.id);  // the Robot outline tool: its own shape, against every structure
+    if (own) {
+        return { custom: own.poly, reach: own.reach };
+    }
     const b = robot && robot.frontBay;
     const h = sizeOf(robot) / 2;
     if (!b || ![b.centreForwardIn, b.lipRadiusIn, b.bodyRadiusIn].every(Number.isFinite)) {
@@ -153,6 +162,9 @@ function notchAt(pose, size, bay, r) {
 
 /** The robot's outline at `pose`: its square with the bay (radius `r`) cut from its front (no bay or no `r`: the square). */
 export function robotOutline(pose, size, bay = null, r = bay && bay.lip) {
+    if (bay && bay.custom) {
+        return bay.custom.map(([x, y]) => atPose(pose, x, y));
+    }
     const sq = squareCorners(pose.x, pose.y, pose.headingDeg, size);  // front-left, front-right, back-right, back-left
     return bay && r ? [sq[0], sq[3], sq[2], sq[1], ...notchAt(pose, size, bay, r)] : sq;
 }
@@ -210,6 +222,9 @@ function solidPieces(pose, size, bay, r) {
 /** Goal `o` (its polygon `poly`) at robot pose `q`: {d, bay, seated} -- against the square minus the bay when the goal
  *  reaches into the bay; `seated` when its centre is within the bay's width, behind the front edge. */
 function gapAt(q, o, poly, size, bay, enough) {
+    if (bay && bay.custom) {  // the robot's own outline (maybe not convex) against the structure
+        return { d: notchedGap(robotOutline(q, size, bay), poly), bay: false, seated: false };
+    }
     const r = bayRadius(o, bay);
     if (r && signedGap(notchAt(q, size, bay, r), poly, 0) < 0) {
         let d = notchedGap(robotOutline(q, size, bay, r), poly);
@@ -229,7 +244,7 @@ export function bayRadiusAt(pose, size, bay, obstacles = []) {
     const r = (o) => bayRadius(o, bay);
     const into = (o) => Math.hypot(pose.x - o.x, pose.y - o.y) <= size / Math.SQRT2 + reachOf(o)
         && signedGap(notchAt(pose, size, bay, r(o)), polyOf(o), 0) < 0;
-    return bay ? Math.min(bay.lip, ...(obstacles || []).filter((o) => r(o) && into(o)).map(r)) : 0;
+    return bay && !bay.custom ? Math.min(bay.lip, ...(obstacles || []).filter((o) => r(o) && into(o)).map(r)) : 0;
 }
 
 /** The poses between `a` and `b`, every 0.1 in and 1 deg (the notched outline's sweep: no hull fills the bay). */
@@ -249,7 +264,7 @@ function between(a, b) {
  * `seated` when that goal is seated in it at `at` (gapAt).
  */
 export function sweep(poses, obstacles, size, bay = null) {
-    const reach = size / Math.SQRT2;
+    const reach = reachFor(size, bay);
     const box = poses.reduce((b, q) => [Math.min(b[0], q.x), Math.min(b[1], q.y), Math.max(b[2], q.x), Math.max(b[3], q.y)],
                              [Infinity, Infinity, -Infinity, -Infinity]);
     return obstacles.map((o) => {
@@ -276,7 +291,7 @@ export function sweep(poses, obstacles, size, bay = null) {
                 g = gapAt(q, o, poly, size, bay, CLEAR_IN + 1);
                 d = g.d;
                 if (prev && d > 0) {  // between two samples: the hull of both squares (a translation's exact sweep)
-                    const mid = g.bay || prev.bay ? Math.min(...between(prev.q, q).map((m) => gapAt(m, o, poly, size, bay, CLEAR_IN + 1).d))
+                    const mid = g.bay || prev.bay || (bay && bay.custom) ? Math.min(...between(prev.q, q).map((m) => gapAt(m, o, poly, size, bay, CLEAR_IN + 1).d))
                         : signedGap(hull([...prev.sq, ...sq]), poly, CLEAR_IN + 1);
                     d = Math.min(d, Math.max(mid, 0));
                 }
@@ -352,11 +367,11 @@ function detour(from, to, o, obs, size, wall, back, before, touches, bay) {
         : !goesIn(h, touches) && (!comesClose(h) || comesClose(was.get(h.o.id)) || touches.has(h.o.id)));
     for (const sgn of [-side, side]) {
         for (const extra of [0.5, 3, 6, 9]) {
-            const off = reachOf(o) + size / Math.SQRT2 + CLEAR_IN + extra;
+            const off = reachOf(o) + reachFor(size, bay) + CLEAR_IN + extra;
             const w = { x: Math.round((c.x + sgn * n.x * off) * 2) / 2 + 0, y: Math.round((c.y + sgn * n.y * off) * 2) / 2 + 0 };  // never -0
             const one = leg(from, w);
             const poses = [...one, ...leg(one[one.length - 1], to)];
-            const inWalls = poses.every((q) => squareCorners(q.x, q.y, q.headingDeg, size).every((k) => Math.abs(k.x) <= wall && Math.abs(k.y) <= wall));
+            const inWalls = poses.every((q) => (bay && bay.custom ? robotOutline(q, size, bay) : squareCorners(q.x, q.y, q.headingDeg, size)).every((k) => Math.abs(k.x) <= wall && Math.abs(k.y) <= wall));
             if (inWalls && sweep(poses, obs, size, bay).every(fine)) {
                 return w;
             }
@@ -383,7 +398,7 @@ const CURVE = new Set(['curveTo', 'reverseCurveTo']);
 const INCHES = new Set(['forward', 'backward']);
 
 /** A red step's words: where, which, how far in, and the plain fix (a goal seated in the open front: its edge's). */
-function inWords(step, p, h, size) {
+function inWords(step, p, h, size, bay = null) {
     const d = up(-h.dmin);
     const fix = CURVE.has(step.do) ? 'move the last curve point' : INCHES.has(step.do) ? 'change the inches' : 'move the point';
     const turning = !CURVE.has(step.do) && h.at.x === p.from.x && h.at.y === p.from.y;
@@ -396,16 +411,16 @@ function inWords(step, p, h, size) {
                 : `On the way, ${near}, ${edge} goes ${d} in into the ${h.o.name}: it is solid, the robot cannot drive through it. ${around}`;
     }
     if (h.end && -h.dmin <= overOf(h.o) + NOISE) {
-        return `Where this step ends, the robot's ${size} in square is ${d} in into the ${h.o.name}'s base. If its front reaches over the `
+        return `Where this step ends, the robot's ${shapeWords(size, bay)} is ${d} in into the ${h.o.name}'s base. If its front reaches over the `
             + 'base on purpose (placing a cone), say so below; if not, stop short of it.';
     }
     if (turning) {
         return `Turning in place here, a corner of the robot goes ${d} in into the ${h.o.name}: it is solid. Move the step before it away from it first.`;
     }
     if (h.end) {
-        return `Where this step ends, the robot's ${size} in square is ${d} in into the ${h.o.name}: it is solid. Stop short of it: ${fix}.`;
+        return `Where this step ends, the robot's ${shapeWords(size, bay)} is ${d} in into the ${h.o.name}: it is solid. Stop short of it: ${fix}.`;
     }
-    return `On the way, ${near}, the robot's ${size} in square goes ${d} in into the ${h.o.name}: it is solid, the robot cannot drive through it. ${around}`;
+    return `On the way, ${near}, the robot's ${shapeWords(size, bay)} goes ${d} in into the ${h.o.name}: it is solid, the robot cannot drive through it. ${around}`;
 }
 
 /**
@@ -431,7 +446,7 @@ export function obstacleIssues(route, plan, robots, field, issue) {
     const h1 = !h0 && mirror ? into(reflect(s0, mirror), size2, bay2) : null;
     if (h0) {
         out.push(issue('RCO1', 'error', -1, 'start', `At the start ${h0.seated ? `the ${h0.o.name} is ${up(-h0.dmin)} in past the edge of the `
-            + 'robot\'s open front: it is solid there' : `the robot's ${size} in square is ${up(-h0.dmin)} in inside the ${h0.o.name}: it is solid`}. `
+            + 'robot\'s open front: it is solid there' : `the robot's ${shapeWords(size, bay)} is ${up(-h0.dmin)} in inside the ${h0.o.name}: it is solid`}. `
             + 'Move the start off it.', '', extra(h0, 'error')));
     } else if (h1) {
         out.push(issue('RCO3', 'error', -1, 'start', `${robotName('two')} (mirrored) starts ${h1.seated ? `with the ${h1.o.name} ${up(-h1.dmin)} in past the edge `
@@ -454,13 +469,13 @@ export function obstacleIssues(route, plan, robots, field, issue) {
                 const w = detourOf(step, p, red.o, obs, size, field.wallInnerFaceIn, hits, touches, bay);
                 fix = w && { kind: 'detour', stepIndex: i, x: w.x, y: w.y, words: `Go around: add a point at (${fmt(w.x)}, ${fmt(w.y)})` };
             }
-            out.push(issue('RCO1', 'error', i, f, inWords(step, p, red, size), '', { fix, ...extra(red, 'error') }));
+            out.push(issue('RCO1', 'error', i, f, inWords(step, p, red, size, bay), '', { fix, ...extra(red, 'error') }));
             return;
         }
         const twins = mirror && twinsOf(touches, obs, mirror);
         const two = mirror ? worst(sweep(poses.map((q) => reflect(q, mirror)), obs, size2, bay2).filter((h) => goesIn(h, twins))) : null;
         if (two) {
-            out.push(issue('RCO3', 'error', i, f, `${robotName('two')} runs this mirrored, and ${two.seated ? 'the edge of its open front' : `its ${size2} in square`} goes ${up(-two.dmin)} in `
+            out.push(issue('RCO3', 'error', i, f, `${robotName('two')} runs this mirrored, and ${two.seated ? 'the edge of its open front' : `its ${shapeWords(size2, bay2)}`} goes ${up(-two.dmin)} in `
                 + `into the ${two.o.name} during this step${two.o.kind === 'Loader' ? ' (the Loaders are not mirror images)' : ''}: it is `
                 + `solid. Move the point so ${robotName('two')}'s path clears it too.`, '', extra(two, 'error')));
             return;
@@ -481,7 +496,7 @@ export function obstacleIssues(route, plan, robots, field, issue) {
 /** PREVIEW: the first moment a run's square ({t, x, y, theta} samples; RMP1-Q: notched by its `bay` against a goal) goes
  *  more than THROUGH_IN into a structure. */
 export function runThrough(samples, obstacles, size, bay = null) {
-    const reach = size / Math.SQRT2;
+    const reach = reachFor(size, bay);
     const near = obstacles.map((o) => ({ o, poly: polyOf(o), r: reachOf(o) }));
     for (let s = 0; s < samples.length; ++s) {
         const [t, x, y, th] = samples[s];

@@ -22,7 +22,7 @@
 import { plannedPoses, MOTION_KINDS, MECHANISM_KINDS, CARE_MOTION_FIELDS, STEP_KINDS, ROUTE_NAME } from './route.mjs';
 import { gentlyProblems, isGentle, gentlyPatch } from './gently.mjs';
 import { CurvePath, checkCurve, curveCheckWords, CurveVerdict, kMaxCurvePoints } from './curve.mjs';
-import { squareCorners, dist, wrapDeg } from './geometry.mjs';
+import { bodyCorners, dist, wrapDeg } from './geometry.mjs';
 import { libraryWords, tankNotSteeredWords } from './library_words.mjs';
 import { fmt, round3 } from './numbers.mjs';
 import { plannedHeights, targetKind, moveTarget, bottomOf, unitOf, homeEnd } from './lift.mjs';
@@ -30,6 +30,7 @@ import { tooClose, startAwayFromLine } from './pair.mjs';
 import { otherAutons, routeCap } from './project.mjs';
 import { obstacleIssues } from './obstacles.mjs';
 import { robotName } from './robot_names.mjs';
+import { outlineOf } from './outline.mjs';
 
 /** A corner may sit this far (in) past a wall's inner face — RPV1's THROUGH rule (more than 1 in is THROUGH). */
 export const WALL_SLACK_IN = 1.0;
@@ -57,11 +58,12 @@ const STEP_TAKES = {
     waitUntilDone: ['arm', 'lift', 'flywheel', 'power', 'pneumatic'],
 };
 
-/** How far (in) the worst corner of the robot's square is past the field's walls at a pose (≤ 0 inside). */
-export function wallOvershoot(x, y, headingDeg, field, size) {
+/** How far (in) the worst corner of the robot's body is past the field's walls at a pose (≤ 0 inside). `body`: its
+ *  square's side (in), or {poly} its own outline (the Robot outline tool: a cut or rounded corner turns closer). */
+export function wallOvershoot(x, y, headingDeg, field, body) {
     const w = field.wallInnerFaceIn;
     let worst = Number.NEGATIVE_INFINITY;
-    for (const c of squareCorners(x, y, headingDeg, size)) {
+    for (const c of bodyCorners(x, y, headingDeg, body)) {
         worst = Math.max(worst, c.x - w, -w - c.x, c.y - w, -w - c.y);
     }
     return worst;
@@ -74,13 +76,13 @@ function wallName(x, y, field) {
     return d[0][1];
 }
 
-/** The square's worst overshoot while it turns in place from `fromDeg` to `toDeg` the short way. */
-function turnOvershoot(x, y, fromDeg, toDeg, field, size) {
+/** The body's worst overshoot while it turns in place from `fromDeg` to `toDeg` the short way. */
+function turnOvershoot(x, y, fromDeg, toDeg, field, body) {
     const sweep = wrapDeg(toDeg - fromDeg);
     const n = Math.max(1, Math.ceil(Math.abs(sweep) / 3));
     let worst = Number.NEGATIVE_INFINITY;
     for (let i = 0; i <= n; ++i) {
-        worst = Math.max(worst, wallOvershoot(x, y, fromDeg + (sweep * i) / n, field, size));
+        worst = Math.max(worst, wallOvershoot(x, y, fromDeg + (sweep * i) / n, field, body));
     }
     return worst;
 }
@@ -261,6 +263,9 @@ export function checkRoute(route, robots, field, ctx = {}) {
     const out = [];
     const primary = robots[0];
     const size = primary.drive && primary.drive.footprintIn ? primary.drive.footprintIn : 15;
+    const own = outlineOf(primary.id);  // the Robot outline tool: the walls are checked with its real shape
+    const body = own ? { poly: own.poly } : size;
+    const bodyWords = own ? 'outline' : `${size} in square`;
     const curveCfg = {
         maxStartOff: ((primary.drive && primary.drive.curve && primary.drive.curve.maxStartOffDeg) || 90) * Math.PI / 180,
         lookAhead: (primary.drive && primary.drive.curve && primary.drive.curve.lookAheadIn) || 8,
@@ -280,9 +285,9 @@ export function checkRoute(route, robots, field, ctx = {}) {
         if (![s.x, s.y, s.headingDeg].every(Number.isFinite)) {
             out.push(issue('RC3', 'error', -1, 'start', 'The start needs an x, a y and a heading (numbers).'));
         } else {
-            const o = wallOvershoot(s.x, s.y, s.headingDeg, field, size);
+            const o = wallOvershoot(s.x, s.y, s.headingDeg, field, body);
             if (o > WALL_SLACK_IN) {
-                out.push(issue('RC3', 'error', -1, 'start', `At the start the robot's ${size} in square goes ${o.toFixed(1)} in into `
+                out.push(issue('RC3', 'error', -1, 'start', `At the start the robot's ${bodyWords} goes ${o.toFixed(1)} in into `
                     + `${wallName(s.x, s.y, field)}: move it onto the field.`));
             }
         }
@@ -365,16 +370,16 @@ export function checkRoute(route, robots, field, ctx = {}) {
                 const turnTo = drive ? p.bearingDeg : p.to.headingDeg;
                 // RC1: the turn in place (a face, or a drive's turn-first) and the end of the leg.
                 if (!drive || s.faceFirst) {
-                    const t = turnOvershoot(p.from.x, p.from.y, p.from.headingDeg, turnTo, field, size);
+                    const t = turnOvershoot(p.from.x, p.from.y, p.from.headingDeg, turnTo, field, body);
                     if (t > WALL_SLACK_IN) {
                         out.push(issue('RC1', 'error', i, 'x', `Turning in place here, a corner of the robot goes ${t.toFixed(1)} in into `
                             + `${wallName(p.from.x, p.from.y, field)}. Move the step before it away from the wall first.`));
                     }
                 }
                 if (drive) {
-                    const o = wallOvershoot(s.x, s.y, p.to.headingDeg, field, size);
+                    const o = wallOvershoot(s.x, s.y, p.to.headingDeg, field, body);
                     if (o > WALL_SLACK_IN) {
-                        out.push(issue('RC1', 'error', i, 'x', `At this point the robot's ${size} in square goes ${o.toFixed(1)} in into `
+                        out.push(issue('RC1', 'error', i, 'x', `At this point the robot's ${bodyWords} goes ${o.toFixed(1)} in into `
                             + `${wallName(s.x, s.y, field)}: the robot cannot get there.`));
                     }
                     // RC24 (R6): a tank leg not turned first, off its own line.
@@ -406,9 +411,9 @@ export function checkRoute(route, robots, field, ctx = {}) {
                 if (!p.from) {
                     break;
                 }
-                const o = wallOvershoot(s.x, s.y, p.to.headingDeg, field, size);
+                const o = wallOvershoot(s.x, s.y, p.to.headingDeg, field, body);
                 if (o > WALL_SLACK_IN) {
-                    out.push(issue('RC1', 'error', i, 'x', `At this point the robot's ${size} in square goes ${o.toFixed(1)} in into `
+                    out.push(issue('RC1', 'error', i, 'x', `At this point the robot's ${bodyWords} goes ${o.toFixed(1)} in into `
                         + `${wallName(s.x, s.y, field)}: the robot cannot get there.`));
                 }
                 break;
@@ -432,9 +437,9 @@ export function checkRoute(route, robots, field, ctx = {}) {
                         + '1 in from where the robot really is it has no clear direction to it. Make it at least 1 in.', libraryWords('noBearing')));
                     break;
                 }
-                const o = wallOvershoot(p.to.x, p.to.y, p.to.headingDeg, field, size);
+                const o = wallOvershoot(p.to.x, p.to.y, p.to.headingDeg, field, body);
                 if (o > WALL_SLACK_IN) {
-                    out.push(issue('RC1', 'error', i, 'inches', `There the robot's ${size} in square goes ${o.toFixed(1)} in into `
+                    out.push(issue('RC1', 'error', i, 'inches', `There the robot's ${bodyWords} goes ${o.toFixed(1)} in into `
                         + `${wallName(p.to.x, p.to.y, field)}: the robot cannot get there.`));
                 }
                 break;
@@ -443,7 +448,7 @@ export function checkRoute(route, robots, field, ctx = {}) {
                 if (!nmb(s.headingDeg)) {
                     out.push(issue('RC19', 'error', i, 'headingDeg', 'A turn needs a heading (degrees).'));
                 } else if (p.from) {
-                    const t = turnOvershoot(p.from.x, p.from.y, p.from.headingDeg, s.headingDeg, field, size);
+                    const t = turnOvershoot(p.from.x, p.from.y, p.from.headingDeg, s.headingDeg, field, body);
                     if (t > WALL_SLACK_IN) {
                         out.push(issue('RC1', 'error', i, 'headingDeg', `Turning in place here, a corner of the robot goes ${t.toFixed(1)} in `
                             + `into ${wallName(p.from.x, p.from.y, field)}.`));
@@ -488,7 +493,7 @@ export function checkRoute(route, robots, field, ctx = {}) {
                 }
                 // RC2 (R6): the SAMPLED library curve, not the polyline — a bend can bulge past a wall.
                 for (const q of p.curve.samples(0.5)) {
-                    const o = wallOvershoot(q.x, q.y, q.headingDeg, field, size);
+                    const o = wallOvershoot(q.x, q.y, q.headingDeg, field, body);
                     if (o > WALL_SLACK_IN) {
                         out.push(issue('RC2', 'error', i, 'points', `Along this curve, near (${q.x.toFixed(1)}, ${q.y.toFixed(1)}), the robot's `
                             + `square goes ${o.toFixed(1)} in into ${wallName(q.x, q.y, field)}.`));

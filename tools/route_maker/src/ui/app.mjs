@@ -23,6 +23,8 @@ import { renderStepList } from './step_list.mjs';
 import { renderInspector } from './inspector.mjs';
 import { openExportDrawer } from './export_drawer.mjs';
 import { openHelp, coachCard } from './help.mjs';
+import { openOutlineEditor } from './outline_editor.mjs';
+import { setOutline } from '../model/outline.mjs';
 import { TOOLS, mechanismActions, KIND_LABEL } from './words.mjs';
 import { robotName } from '../model/robot_names.mjs';
 import { round3 } from '../model/numbers.mjs';
@@ -57,6 +59,34 @@ const THEME_KEY = 'shulib-route-builder:theme';
 const COACH_KEY = 'shulib-route-builder:coach-dismissed';
 const TAB_KEY = 'shulib-route-builder:tab';  // RMP1-B: the Route, Controls (or, RMP1-M, Mechanisms) tab, as last left
 const TABS = ['route', 'controls', 'mechanisms'];
+const OUTLINE_KEY = (id) => `shulib-route-builder:outline:${id}`;  // the Robot outline tool: each robot's shape
+const PHOTO_KEY = (id) => `shulib-route-builder:outline-photo:${id}`;  // and the photo it was traced over
+
+/** Robot `id`'s kept outline {spec, photo}, or null. */
+function loadOutline(id) {
+    try {
+        const spec = JSON.parse(store(OUTLINE_KEY(id)) || 'null');
+        const photo = JSON.parse(store(PHOTO_KEY(id)) || 'null');
+        return spec || photo ? { spec: spec && Array.isArray(spec.points) ? spec : null, photo } : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Keep robot `id`'s outline (null: forget it); false when the photo did not fit in this browser's storage. */
+function keepOutline(id, rec) {
+    store(OUTLINE_KEY(id), rec && rec.spec ? JSON.stringify(rec.spec) : null);
+    try {
+        if (rec && rec.photo) {
+            localStorage.setItem(PHOTO_KEY(id), JSON.stringify(rec.photo));
+        } else {
+            localStorage.removeItem(PHOTO_KEY(id));
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 function store(key, value) {
     try {
@@ -76,6 +106,10 @@ function store(key, value) {
 
 async function main() {
     const baked = bakedRobots();
+    for (const id of Object.keys(baked.robots || {})) {  // the Robot outline tool: each robot's own shape, as kept
+        const rec = loadOutline(id);
+        setOutline(id, rec && rec.spec);
+    }
     const picture = JSON.parse(document.getElementById('shulib-field').textContent);
     const caps = capabilities();
     const engine = makeEngine();
@@ -120,7 +154,7 @@ async function main() {
     const robot = () => baked.robots[route().robot] || baked.robots.one;
     const field = () => robot().field;
     const size = () => (robot().drive && robot().drive.footprintIn) || 15;
-    const issueCache = new WeakMap();  // each route's issues, by its set (a route's names depend on the others)
+    let issueCache = new WeakMap();  // each route's issues, by its set (a route's names depend on the others)
     /** Route `k`'s issues (its checks need the whole set: the names, the skills route). */
     function issuesOf(k) {
         const set = hist.present.routes;
@@ -827,6 +861,28 @@ async function main() {
     /** RMP1-I: a send is running — nothing is written (Save, Export) until it ends: what it builds is what it started with. */
     const sending = () => !!(app.sendPanel && app.sendPanel.busy());
     const SENDING = 'A send to the robot is running: wait for it to finish.';
+    /** The Robot outline tool: each robot's real shape; saving it redraws the field and re-runs the checks. */
+    function openOutline() {
+        openOutlineEditor({
+            ids: Object.keys(baked.robots), current: robot().id, load: loadOutline, toast: (words, kind) => app.toast(words, kind),
+            sizeOf: (id) => ((baked.robots[id] || {}).drive || {}).footprintIn || 15,
+            save: (changes) => {
+                const lost = [];
+                for (const [id, rec] of Object.entries(changes)) {
+                    if (!keepOutline(id, rec)) {
+                        lost.push(robotName(id));
+                    }
+                    setOutline(id, rec && rec.spec);
+                }
+                issueCache = new WeakMap();
+                derived = null;
+                render();
+                app.toast(lost.length ? `Outline saved, but ${lost.join(' and ')}\'s photo is too big to keep in this browser: it is gone when the page reloads.`
+                    : 'Outline saved: the field draws and checks it now.', lost.length ? 'error' : '');
+            },
+            onClose: () => app.focusField && app.focusField(),
+        });
+    }
     function renderTop() {
         const r = route();
         const saveWords = { new: ['New route', ''], saved: ['Saved', 'ok'], downloaded: ['Downloaded', 'ok'], exported: ['Exported', 'ok'],
@@ -857,6 +913,8 @@ async function main() {
             h('button', { class: 'btn icon ghost', 'aria-label': 'Open a project', title: 'Open a project', onclick: openProj }, icon('open')),
             h('button', { class: 'btn icon ghost', 'aria-label': 'Save (Ctrl+S)', title: sending() ? SENDING : 'Save (Ctrl+S)', disabled: sending(), onclick: save }, icon('save')),
             h('button', { class: 'btn icon ghost', 'aria-label': dark ? 'Light theme' : 'Dark theme', title: dark ? 'Light theme' : 'Dark theme', onclick: theme }, icon(dark ? 'sun' : 'moon')),
+            h('button', { class: 'btn icon ghost', 'aria-label': 'Robot outline', title: 'Robot outline: its real shape, drawn or traced over a photo', id: 'robot-outline',
+                          onclick: openOutline }, icon('outline')),
             h('button', { class: 'btn icon ghost', 'aria-label': 'Help and shortcuts (?)', title: 'Help and shortcuts (?)', onclick: () => openHelp(app) }, icon('help')),
             h('span', { class: 'sep' }),
             ui.tab === 'route' ? app.preview.topbar() : null,  // PREVIEW plays the route: not on the Controls tab

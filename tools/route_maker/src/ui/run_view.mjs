@@ -16,7 +16,8 @@ import { libraryCalls, exportRegion } from '../model/export.mjs';
 import { checkRoute as issuesOf } from '../model/checks.mjs';
 import { routeRobots } from '../host/robots.mjs';
 import { fieldToPicture } from '../model/field.mjs';
-import { squareCorners } from '../model/geometry.mjs';
+import { bodyCorners } from '../model/geometry.mjs';
+import { outlineOf } from '../model/outline.mjs';
 import { reflect } from '../model/pair.mjs';
 import { watchRobot, robotSlots } from '../host/files_local.mjs';
 import { robotName } from '../model/robot_names.mjs';
@@ -132,7 +133,8 @@ export function createRunView(app, { local, fieldSvg }) {
         const mirror = app.robot().skillsMirror;
         const e = watch.robot === 'two' && mirror ? reflect(run.end, mirror) : run.end;
         const P = (q) => fieldToPicture(q.x, q.y, app.picture);
-        const pts = squareCorners(e.x, e.y, e.headingDeg, app.size()).map(P).map((q) => `${q.px},${q.py}`).join(' ');
+        const own = outlineOf(watch.robot === 'two' ? 'two' : app.robot().id);  // the Robot outline tool: its real shape
+        const pts = bodyCorners(e.x, e.y, e.headingDeg, own ? { poly: own.poly } : app.size()).map(P).map((q) => `${q.px},${q.py}`).join(' ');
         const c = P(e);
         svg.append(s('g', { class: 'rk-end' }, s('polygon', { points: pts }),
             s('text', { x: c.px, y: c.py, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, 'END')));
