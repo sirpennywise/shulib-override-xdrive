@@ -41,6 +41,8 @@
 // PROS-free, so the host test includes it from src/ (`robots/xdrive_config.hpp`), as it does the
 // chassis table.
 
+#include <cstdint>
+
 #include "shulib/config/robot_config.hpp"
 #include "shulib/hal/adi_pod.hpp"
 #include "shulib/hal/drivetrain_description.hpp"
@@ -65,6 +67,15 @@ namespace shulib::bench {
 // Nothing may be plugged into smart port 21.
 // No GPS on this robot. The FRONT (2) and BACK (4) distance sensors are not declared: shulib's
 // wall reset only has LEFT/RIGHT slots.
+
+// ═══ CHOOSE EACH TRACKING WHEEL'S SENSOR (its `.port` below) ════════════════════════
+//   V5 Rotation Sensor      .port = 18              its smart port number
+//   red 3-wire encoder      .port = k3WireEncoder   its 3-wire ports: shulib/hal/adi_pod.hpp (A/B);
+//                                                   one wheel at most; keep smart port 21 empty
+// `.reversed`: push the robot by hand. Forward must make X go UP, left must make Y go UP. If one goes
+// down, change that wheel's .reversed. It works the same for both kinds of sensor.
+inline constexpr std::uint8_t k3WireEncoder = hal::kAdiPodStandInPort;
+
 inline constexpr config::RobotConfig kInventedXDrive{
     .identity = {.name = "Our X-drive"},
     .drivetrain = {.kind = config::DrivetrainKind::XDrive,
@@ -76,19 +87,21 @@ inline constexpr config::RobotConfig kInventedXDrive{
                               .driveRadius = units::Length{5.2}}},  // new frame 2026-12-20: drive tuner spins (R)
     .odometry = {.kind = config::OdometryKind::TrackingWheels,
                  // Vertical (forward-rolling) wheel: Optical Shaft Encoder on A/B.
-                 .wheels = {.forward = {.port = hal::kAdiPodStandInPort,
+                 .wheels = {.forward = {.port = k3WireEncoder,
                                         // 2.75 in wheel; EFFECTIVE diameter from the wheel
                                         // calibration (X in the X-drive program, 2026-12-14)
                                         .wheelDiameter = units::Length{2.8086},  // new frame 2026-12-20: wheel cal, 4 runs +-0.7%
                                         // offset tool 2026-12-20 (new frame): CCW -0.43 / CW -0.48
-                                        .offset = units::Length{-0.45}},  // +LEFT
+                                        .offset = units::Length{-0.45},  // +LEFT
+                                        .reversed = true},  // counted backwards, 2026-12-20
                             // Horizontal (sideways-rolling) wheel: V5 Rotation sensor on port 18.
                             .lateral = {.port = 18,
                                         // 2.75 in wheel; EFFECTIVE diameter from the wheel
                                         // calibration (X in the X-drive program, 2026-12-14)
                                         .wheelDiameter = units::Length{2.8339},  // new frame 2026-12-20: wheel cal, 2 runs +-0.2%
                                         // offset tool 2026-12-20 (new frame): CCW -1.11 / CW -1.14
-                                        .offset = units::Length{-1.12}}}},  // +FORWARD
+                                        .offset = units::Length{-1.12},  // +FORWARD
+                                        .reversed = false}}},
     .sensors = {.gps = {.present = false},
                 .walls = {.left = {.port = 1}, .right = {.port = 3}}},  // mounts UNSET until measured
     // MOTION TUNING — measured 2026-12-14 with the DRIVE TUNER (UP in the X-drive program,

@@ -273,14 +273,16 @@ enum class OdometryKind : std::uint8_t {
 /// be represented rather than merely being rejected.
 struct TrackingWheelConfig {
     /// The rotation sensor's smart port, 1..hal::kMaxSmartPorts. 0 is UNSET and invalid.
-    /// Unsigned: a rotation sensor's direction is a mounting fact expressed by the wheel's
-    /// offset sign and the sensor's own reading, not by a negative port.
+    /// Unsigned: a sensor that counts the wrong way is `reversed` below, not a negative port.
     std::uint8_t port = 0;
     /// Wheel diameter in inches, finite and > 0.
     units::Length wheelDiameter{0.0};
     /// The wheel's signed offset from the tracking centre, inches, finite — the +LEFT coordinate
     /// for the FORWARD wheel and the +FORWARD coordinate for the LATERAL one (tracking_wheel.hpp).
     units::Length offset{0.0};
+    /// True when the sensor counts DOWN as the robot moves forward (forward wheel) or left
+    /// (lateral wheel): it is mounted the other way round.
+    bool reversed = false;
 };
 
 /// The two-pod (Pilons) odometry's geometry.

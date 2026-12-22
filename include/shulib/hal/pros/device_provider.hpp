@@ -397,7 +397,7 @@ public:
         // port returns the ADI encoder; the registry is not asked (nothing is plugged in there).
         if (port == kAdiPodStandInPort) {
             if (!adiPod_.has_value()) {
-                adiPod_.emplace(kAdiPodTopPort, kAdiPodBottomPort, kAdiPodReversed);
+                adiPod_.emplace(kAdiPodTopPort, kAdiPodBottomPort);
             }
             return &*adiPod_;
         }

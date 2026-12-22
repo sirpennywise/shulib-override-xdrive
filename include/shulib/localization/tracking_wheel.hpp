@@ -57,15 +57,17 @@ public:
     };
 
     /// A FORWARD-rolling wheel (+X body). `leftOffset` is its +Y (LEFT) coordinate from center.
+    /// `reversed`: the sensor counts DOWN when the robot rolls forward (how it is mounted).
     [[nodiscard]] static TrackingWheel forward(hal::IRotation& sensor, units::Length wheelDiameter,
-                                               units::Length leftOffset) {
-        return TrackingWheel{sensor, wheelDiameter, leftOffset, Role::Forward};
+                                               units::Length leftOffset, bool reversed = false) {
+        return TrackingWheel{sensor, wheelDiameter, leftOffset, Role::Forward, reversed};
     }
 
     /// A LATERAL-rolling wheel (+Y body). `forwardOffset` is its +X (FORWARD) coordinate.
+    /// `reversed`: the sensor counts DOWN when the robot rolls left (how it is mounted).
     [[nodiscard]] static TrackingWheel lateral(hal::IRotation& sensor, units::Length wheelDiameter,
-                                               units::Length forwardOffset) {
-        return TrackingWheel{sensor, wheelDiameter, forwardOffset, Role::Lateral};
+                                               units::Length forwardOffset, bool reversed = false) {
+        return TrackingWheel{sensor, wheelDiameter, forwardOffset, Role::Lateral, reversed};
     }
 
     /// Linear travel (inches) since the previous call. STATEFUL: it advances the baseline, so
@@ -88,15 +90,16 @@ public:
     void reset() { lastShaft_ = sensor_.position().value(); }
 
 private:
-    TrackingWheel(hal::IRotation& sensor, units::Length wheelDiameter, units::Length offset, Role role)
-        : sensor_{sensor}, radiusInches_{0.5 * wheelDiameter.value()}, offset_{offset}, role_{role} {
+    TrackingWheel(hal::IRotation& sensor, units::Length wheelDiameter, units::Length offset, Role role,
+                  bool reversed)
+        : sensor_{sensor}, radiusInches_{(reversed ? -0.5 : 0.5) * wheelDiameter.value()}, offset_{offset}, role_{role} {
         SHULIB_PRECONDITION(wheelDiameter.value() > 0.0,
                             "TrackingWheel: wheel diameter must be > 0");
         lastShaft_ = sensor_.position().value();  // baseline = current reading at construction
     }
 
     hal::IRotation& sensor_;
-    double radiusInches_;
+    double radiusInches_;  ///< negative when the sensor is mounted reversed
     units::Length offset_;
     Role role_;
     double lastShaft_ = 0.0;  // cumulative shaft radians at the last travelDelta()/reset()

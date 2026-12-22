@@ -1173,8 +1173,8 @@ private:
                             "validate() had already obtained");
         return std::optional<localization::PilonsOdometry>{
             std::in_place, imu,
-            localization::TrackingWheel::forward(*forwardSensor, f.wheelDiameter, f.offset),
-            localization::TrackingWheel::lateral(*lateralSensor, l.wheelDiameter, l.offset)};
+            localization::TrackingWheel::forward(*forwardSensor, f.wheelDiameter, f.offset, f.reversed),
+            localization::TrackingWheel::lateral(*lateralSensor, l.wheelDiameter, l.offset, l.reversed)};
     }
 
     /// The GPS corrector — installed if and only if the config says a GPS is present. When it is

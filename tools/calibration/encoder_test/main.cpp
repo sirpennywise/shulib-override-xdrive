@@ -1,23 +1,47 @@
-// Encoder test — checks the 3-wire Optical Shaft Encoder (forward tracking wheel) on ports A/B
-// and the V5 Rotation sensor (sideways tracking wheel) on port 18.
+// Encoder test — checks that both tracking wheels' sensors are counting.
 //
 // Spin each wheel by hand and watch the brain screen and the controller:
-//   * one full wheel turn should change "enc" by about 360 and "rot" by about 360.0
-//   * press A on the controller to zero both readings
+//   * one full wheel turn should change that wheel's number by about 360
+//   * press A on the controller to zero both
 // This program never moves a motor.
 #include "main.h"
 
+#include <optional>
+
 namespace {
-pros::adi::Encoder enc('A', 'B', false);  // 3-wire encoder: cables in A and B
-pros::Rotation rot(18);                   // V5 Rotation sensor on smart port 18
+// Each tracking wheel's sensor, the same words as xdrive_config.hpp's .port:
+//   a V5 Rotation Sensor's smart port number, or k3WireEncoder (one wheel at most).
+constexpr int k3WireEncoder = 21;
+constexpr char k3WireTop = 'A', k3WireBottom = 'B';  // the 3-wire encoder's two ports
+constexpr int kForwardPort = k3WireEncoder;          // forward-rolling wheel
+constexpr int kLateralPort = 18;                     // sideways-rolling wheel
+static_assert(kForwardPort != kLateralPort, "the two tracking wheels cannot share one sensor");
+
+std::optional<pros::adi::Encoder> threeWire;  // made in initialize(), only if a wheel uses it
 pros::Controller master(pros::E_CONTROLLER_MASTER);
+
+double wheelDeg(int port) {
+    return port == k3WireEncoder ? static_cast<double>(threeWire->get_value())
+                                 : pros::c::rotation_get_position(static_cast<std::uint8_t>(port)) / 100.0;
+}
+
+void zero(int port) {
+    if (port == k3WireEncoder) {
+        threeWire->reset();
+    } else {
+        pros::c::rotation_reset_position(static_cast<std::uint8_t>(port));
+    }
+}
 }  // namespace
 
 void initialize() {
+    if (kForwardPort == k3WireEncoder || kLateralPort == k3WireEncoder) {
+        threeWire.emplace(k3WireTop, k3WireBottom, false);
+    }
+    zero(kForwardPort);
+    zero(kLateralPort);
     pros::screen::print(pros::E_TEXT_MEDIUM, 0, "Encoder test - spin the wheels by hand");
     pros::screen::print(pros::E_TEXT_MEDIUM, 1, "Press A on the controller to zero");
-    rot.reset_position();
-    enc.reset();
 }
 
 void disabled() {}
@@ -28,21 +52,19 @@ void opcontrol() {
     int tick = 0;
     while (true) {
         if (master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_A)) {
-            enc.reset();
-            rot.reset_position();
+            zero(kForwardPort);
+            zero(kLateralPort);
         }
-
-        const long encTicks = static_cast<long>(enc.get_value());
-        const double rotDeg = rot.get_position() / 100.0;  // centidegrees -> degrees
-
-        pros::screen::print(pros::E_TEXT_MEDIUM, 3, "enc (A/B):   %6ld   (360 = 1 turn)", encTicks);
-        pros::screen::print(pros::E_TEXT_MEDIUM, 4, "rot (port 18): %8.1f deg", rotDeg);
+        const double fwd = wheelDeg(kForwardPort);
+        const double lat = wheelDeg(kLateralPort);
+        pros::screen::print(pros::E_TEXT_MEDIUM, 3, "forward wheel:  %8.1f   (360 = 1 turn)", fwd);
+        pros::screen::print(pros::E_TEXT_MEDIUM, 4, "sideways wheel: %8.1f   (360 = 1 turn)", lat);
 
         // The controller screen is slow: update it every ~150 ms, one line per update.
         if (tick % 3 == 0) {
-            master.print(0, 0, "enc: %6ld      ", encTicks);
+            master.print(0, 0, "fwd:  %7.1f   ", fwd);
         } else if (tick % 3 == 1) {
-            master.print(1, 0, "rot: %7.1f    ", rotDeg);
+            master.print(1, 0, "side: %7.1f   ", lat);
         }
         ++tick;
         pros::delay(50);

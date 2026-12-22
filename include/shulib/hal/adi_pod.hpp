@@ -9,6 +9,7 @@
 // kAdiPodTopPort/kAdiPodBottomPort instead (hal/pros/device_provider.hpp, rotation()).
 //
 // NOTHING may be plugged into the stand-in smart port, and no other config field may use it.
+// A wheel that counts the wrong way: `.reversed` in the robot's config (either kind of sensor).
 
 #include <cstdint>
 
@@ -20,9 +21,5 @@ inline constexpr std::uint8_t kAdiPodStandInPort = 21;
 /// The encoder's two 3-wire ports ('A'..'H'); must be an adjacent pair (A/B, C/D, E/F, G/H).
 inline constexpr std::uint8_t kAdiPodTopPort = 'A';
 inline constexpr std::uint8_t kAdiPodBottomPort = 'B';
-
-/// Flip if the wheel counts the wrong way (push the robot LEFT by hand: the lateral reading
-/// should go UP; forward-rolling wheel: push FORWARD, reading should go UP).
-inline constexpr bool kAdiPodReversed = true;  // 2026-12-20: forward wheel on the new frame counted backwards
 
 }  // namespace shulib::hal

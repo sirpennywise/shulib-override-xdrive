@@ -2,7 +2,7 @@
 
 This repo holds the code for our VEX V5 X-drive robot. To use it on another X-drive, you change the settings below, upload, and run three calibrations.
 
-**You need:** a V5 brain and controller, four drive motors at 45°, an inertial sensor (IMU), and two unpowered tracking wheels (one rolls forward, one rolls sideways). The distance sensors, LED strip and AI Vision Sensor are optional.
+**You need:** a V5 brain and controller, four drive motors at 45°, an inertial sensor (IMU), and two unpowered tracking wheels (one rolls forward, one rolls sideways). Each tracking wheel can use a V5 Rotation Sensor or the red 3-wire encoder. The distance sensors, LED strip and AI Vision Sensor are optional.
 
 - [What to change, at a glance](#what-to-change-at-a-glance)
 - [Step by step](#step-by-step)
@@ -23,8 +23,9 @@ This repo holds the code for our VEX V5 X-drive robot. To use it on another X-dr
 | `.cartridge` | Motor cartridge: `Red`, `Green` or `Blue` | `Green` | Look at the motors |
 | `.imuPort` | IMU port | `5` | Your wiring |
 | `.driveRadius` | Robot centre to a drive wheel, inches | `5.2` | Tape measure, then the drive tuner |
-| `.forward` → `.port` | Tracking wheel that rolls **forward** | `hal::kAdiPodStandInPort` | See step 3 |
-| `.lateral` → `.port` | Tracking wheel that rolls **sideways** | `18` | Your wiring |
+| `.forward` → `.port` | Sensor on the tracking wheel that rolls **forward**: a Rotation Sensor's port number, or `k3WireEncoder` | `k3WireEncoder` | Your wiring, see step 3 |
+| `.lateral` → `.port` | Same, for the tracking wheel that rolls **sideways** | `18` | Your wiring, see step 3 |
+| `.reversed` (both wheels) | `true` if that sensor counts backwards | `true`, `false` | Step 5 |
 | `.wheelDiameter` (both wheels) | Tracking wheel size, inches | `2.8086`, `2.8339` | Printed size, then wheel calibration |
 | `.offset` (both wheels) | How far each tracking wheel is from the robot's centre, inches | `-0.45`, `-1.12` | Offset tool |
 | `.walls` → `.left`, `.right` | Left and right distance sensor ports | `1`, `3` | Your wiring |
@@ -36,8 +37,7 @@ The drive wheels' size isn't a setting. The drive tuner measures how fast the ro
 
 | File | Field | What it is | Ours |
 |---|---|---|---|
-| [`include/shulib/hal/adi_pod.hpp`](include/shulib/hal/adi_pod.hpp) | `kAdiPodTopPort`, `kAdiPodBottomPort` | 3-wire ports of the tracking wheel encoder | `'A'`, `'B'` |
-| same file | `kAdiPodReversed` | Flips that encoder's direction | `true` |
+| [`include/shulib/hal/adi_pod.hpp`](include/shulib/hal/adi_pod.hpp) | `kAdiPodTopPort`, `kAdiPodBottomPort` | 3-wire encoder's two ports. Skip this if you use two Rotation Sensors. | `'A'`, `'B'` |
 | [`src/programs/xdrive_wheel_cal.hpp`](src/programs/xdrive_wheel_cal.hpp) | `kFrontDistancePort`, `kBackDistancePort` | Front and back distance sensors | `2`, `4` |
 | [`src/programs/xdrive_home.hpp`](src/programs/xdrive_home.hpp) | `kBackPort` | Back distance sensor (return home) | `4` |
 | same file | `kBackLensIn` | Robot centre to the back sensor's lens, inches | `5.94` |
@@ -69,9 +69,23 @@ Edit [`RobotPortsList.txt`](RobotPortsList.txt) to match your robot. The code do
 ### 3. Put your ports in the code
 
 1. In `src/robots/xdrive_config.hpp`, set the motor ports, cartridge, IMU port and distance sensor ports. For now, give **all four motors the same sign**.
-2. Set the **forward tracking wheel**:
-   - **3-wire encoder (red):** leave `.forward` → `.port` as `hal::kAdiPodStandInPort`, and set its two 3-wire ports in `adi_pod.hpp`. **Leave smart port 21 empty**, because the code uses that number to stand for this encoder.
-   - **V5 Rotation Sensor:** put its port number in `.forward` → `.port`.
+2. Choose the sensor for each tracking wheel. `.forward` is the wheel that rolls forward, and `.lateral` is the one that rolls sideways:
+
+   | Sensor on the wheel | What to type in `.port` |
+   |---|---|
+   | V5 Rotation Sensor | its port number, such as `18` |
+   | Red 3-wire encoder | `k3WireEncoder` |
+
+   **Two Rotation Sensors** (17 and 18 are examples, so use your own ports):
+
+   ```text
+   .forward = {.port = 17,
+   .lateral = {.port = 18,
+   ```
+
+   **If you use a 3-wire encoder:** set its two ports in `adi_pod.hpp`, and leave smart port 21 empty, because the code uses that number for it. Only one wheel can use a 3-wire encoder.
+
+   Set `.reversed` to `false` on both wheels for now. Step 5 checks it.
 3. If you have front and back distance sensors, set their ports in `xdrive_wheel_cal.hpp` and `xdrive_home.hpp`.
 4. No left or right distance sensor? Set that port to `0`.
 
@@ -97,9 +111,11 @@ Keep the robot still for about 3 seconds after starting the program, while the I
 
 | Move the robot | This should go up | If it goes down |
 |---|---|---|
-| Forward | X | 3-wire encoder: flip `kAdiPodReversed`. Rotation Sensor: mount it on the other side of the wheel. |
-| Left | Y | Mount that Rotation Sensor on the other side of the wheel |
+| Forward | X | Change `.reversed` under `.forward`: `false` to `true`, or `true` to `false` |
+| Left | Y | Change `.reversed` under `.lateral` the same way |
 | Turn left (counter-clockwise) | H | Check that the IMU is mounted flat |
+
+Upload again after changing `.reversed`, and get this right before you run the calibrations.
 
 **Then the motors.** Put the robot on blocks with its wheels off the ground. Press **X** until the screen says `DEFAULT MODE`, then push the right stick left. All four wheels should turn the way that spins the robot left.
 
@@ -192,7 +208,7 @@ pros conductor new-project ../offset_tool v5 4.2.3
 Copy-Item tools/calibration/offset_tool/main.cpp ../offset_tool/src/main.cpp
 ```
 
-2. Open `../offset_tool/src/main.cpp` and set your ports near the top: `drive`, `imu`, `forwardPod` and `lateralPod`. Use the same motor signs as `xdrive_config.hpp`. Set the two wheel diameters to your wheel calibration results. `forwardPod` expects a 3-wire encoder, and its `true` or `false` should match `kAdiPodReversed`.
+2. Open `../offset_tool/src/main.cpp` and set your ports near the top: `drive`, `imu`, `kForwardPort` and `kLateralPort`. Use the same motor signs as `xdrive_config.hpp`, and copy each wheel's `.port` and `.reversed` from there too. Set the two wheel diameters to your wheel calibration results.
 3. Build it and upload it to slot 4. Keep the word `all`: without it, the brain can end up with an empty program.
 
 ```powershell
@@ -236,7 +252,7 @@ It should first spin **counter-clockwise**. If it doesn't, stop it and check the
 
 This never moves the motors.
 
-**Install:** follow the offset tool's steps, but use `encoder_test` in place of `offset_tool`, slot 5, and the name "Encoder Test". Set your ports at the top of its `main.cpp`: `enc` for the 3-wire encoder and `rot` for the Rotation Sensor.
+**Install:** follow the offset tool's steps, but use `encoder_test` in place of `offset_tool`, slot 5, and the name "Encoder Test". Set `kForwardPort` and `kLateralPort` at the top of its `main.cpp` to the same values as `.port` in `xdrive_config.hpp`.
 
 **Use it:** spin each wheel by hand. One full turn should change its number by about 360. Press **A** to zero both.
 

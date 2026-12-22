@@ -42,6 +42,17 @@ TEST_CASE("TrackingWheel: reverse rotation yields negative travel") {
     CHECK(w.travelDelta().value() == doctest::Approx(-3.0));
 }
 
+TEST_CASE("TrackingWheel: `reversed` flips the travel, and only the travel") {
+    FakeRotation rot;
+    TrackingWheel f = TrackingWheel::forward(rot, Length{2.0}, Length{-6.5}, true);
+    TrackingWheel l = TrackingWheel::lateral(rot, Length{2.0}, Length{1.5}, true);
+    rot.setPosition(AngleDim{3.0});
+    CHECK(f.travelDelta().value() == doctest::Approx(-3.0));
+    CHECK(l.travelDelta().value() == doctest::Approx(-3.0));
+    CHECK(f.offset().value() == doctest::Approx(-6.5));
+    CHECK(l.offset().value() == doctest::Approx(1.5));
+}
+
 TEST_CASE("TrackingWheel: offset is reported signed and unchanged") {
     FakeRotation rot;
     TrackingWheel w = TrackingWheel::forward(rot, Length{2.0}, Length{-6.5});

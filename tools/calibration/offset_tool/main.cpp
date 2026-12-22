@@ -11,19 +11,31 @@
 // CONTROLS:  A = start a measurement    B (or touching any stick) = stop immediately
 //
 // HARDWARE (RobotPortsList.txt): drive FL 12, BL 11, BR 10, FR 9 (signs as shulib's config, so a
-// positive voltage on every motor spins the robot COUNTER-CLOCKWISE); IMU 5; forward tracking
-// wheel = Optical Shaft Encoder on A/B (reversed); lateral tracking wheel = Rotation sensor 18. 2.75 in wheels.
+// positive voltage on every motor spins the robot COUNTER-CLOCKWISE); IMU 5. Each
+// tracking wheel is a V5 Rotation Sensor or the red 3-wire encoder: choose below. 2.75 in wheels.
 #include "main.h"
 
 #include <cmath>
 #include <cstdio>
+#include <optional>
 
 namespace {
 
 // ---- Robot settings (keep in step with shulib's xdrive_config.hpp / adi_pod.hpp) ----
 // EFFECTIVE diameters from the push test (keep in step with shulib xdrive_config.hpp)
-constexpr double kForwardWheelDiameterIn = 2.8086;  // A/B, wheel cal 2026-12-20
-constexpr double kLateralWheelDiameterIn = 2.8339;  // port 18, wheel cal 2026-12-20
+constexpr double kForwardWheelDiameterIn = 2.8086;  // wheel cal 2026-12-20
+constexpr double kLateralWheelDiameterIn = 2.8339;  // wheel cal 2026-12-20
+
+// Each tracking wheel's sensor, the same words as xdrive_config.hpp's .port and .reversed:
+//   a V5 Rotation Sensor's smart port number, or k3WireEncoder (one wheel at most).
+constexpr int k3WireEncoder = 21;
+constexpr char k3WireTop = 'A', k3WireBottom = 'B';  // the 3-wire encoder's two ports
+constexpr int kForwardPort = k3WireEncoder;          // forward-rolling wheel
+constexpr bool kForwardReversed = true;
+constexpr int kLateralPort = 18;                     // sideways-rolling wheel
+constexpr bool kLateralReversed = false;
+static_assert(kForwardPort != kLateralPort, "the two tracking wheels cannot share one sensor");
+
 constexpr double kTurnsPerDirection = 5.0;   // full turns each way
 constexpr int kSpinMillivolts = 3500;        // slow, so the wheels do not slip (max 12000)
 constexpr int kRampMs = 600;                 // gentle speed-up / slow-down
@@ -35,8 +47,7 @@ constexpr double kLateralWheelRadiusIn = kLateralWheelDiameterIn / 2.0;
 
 pros::MotorGroup drive({-12, -11, -10, -9});      // FL, BL, BR, FR — all + = spin CCW
 pros::Imu imu(5);
-pros::adi::Encoder forwardPod('A', 'B', true);   // forward-rolling wheel (reversed, as shulib's adi_pod.hpp)
-pros::Rotation lateralPod(18);                   // sideways-rolling wheel
+std::optional<pros::adi::Encoder> threeWire;      // made in initialize(), only if a wheel uses it
 pros::Controller master(pros::E_CONTROLLER_MASTER);
 
 struct SpinResult {
@@ -48,11 +59,25 @@ struct SpinResult {
 
 // ---- Readings in shulib's units ----
 double headingCcwRad() { return -imu.get_rotation() * kPi / 180.0; }  // IMU is CW-positive
+double wheelDeg(int port, bool reversed) {
+    const double deg = port == k3WireEncoder ? static_cast<double>(threeWire->get_value())
+                                             : pros::c::rotation_get_position(static_cast<std::uint8_t>(port)) / 100.0;
+    return reversed ? -deg : deg;
+}
 double forwardTravelIn() {
-    return static_cast<double>(forwardPod.get_value()) * kPi / 180.0 * kForwardWheelRadiusIn;  // deg
+    return wheelDeg(kForwardPort, kForwardReversed) * kPi / 180.0 * kForwardWheelRadiusIn;
 }
 double lateralTravelIn() {
-    return (lateralPod.get_position() / 100.0) * kPi / 180.0 * kLateralWheelRadiusIn;  // centideg
+    return wheelDeg(kLateralPort, kLateralReversed) * kPi / 180.0 * kLateralWheelRadiusIn;
+}
+void startWheel(int port) {
+    if (port == k3WireEncoder) {
+        threeWire.emplace(k3WireTop, k3WireBottom, false);
+        threeWire->reset();
+    } else {
+        pros::c::rotation_set_reversed(static_cast<std::uint8_t>(port), false);
+        pros::c::rotation_reset_position(static_cast<std::uint8_t>(port));
+    }
 }
 
 // ---- Screen helpers ----
@@ -144,8 +169,8 @@ void saveToSd(double fwdOff, double latOff, double fwdSpread, double latSpread) 
     FILE* f = std::fopen("/usd/tracking_offsets.txt", "a");
     if (f == nullptr) return;
     std::fprintf(f,
-                 "forward(A/B)     offset %.3f in (+LEFT)   spread %.3f\n"
-                 "lateral(port 18) offset %.3f in (+FORWARD) spread %.3f\n"
+                 "forward offset %.3f in (+LEFT)   spread %.3f\n"
+                 "lateral offset %.3f in (+FORWARD) spread %.3f\n"
                  "  .forward ... .offset = units::Length{%.2f}\n"
                  "  .lateral ... .offset = units::Length{%.2f}\n\n",
                  fwdOff, fwdSpread, latOff, latSpread, fwdOff, latOff);
@@ -184,11 +209,11 @@ void runMeasurement() {
 
     pros::screen::erase();
     screenLine(0, "RESULT - put these in src/robots/xdrive_config.hpp");
-    std::snprintf(buf, sizeof buf, "Forward wheel (A/B)    : offset = %.2f in", fwdOff);
+    std::snprintf(buf, sizeof buf, "Forward wheel : offset = %.2f in", fwdOff);
     screenLine(2, buf);
     std::snprintf(buf, sizeof buf, "   (+ = LEFT of centre)  CCW %.2f / CW %.2f", fwdCcw, fwdCw);
     screenLine(3, buf);
-    std::snprintf(buf, sizeof buf, "Lateral wheel (port 18): offset = %.2f in", latOff);
+    std::snprintf(buf, sizeof buf, "Lateral wheel : offset = %.2f in", latOff);
     screenLine(5, buf);
     std::snprintf(buf, sizeof buf, "   (+ = FORWARD of centre) CCW %.2f / CW %.2f", latCcw, latCw);
     screenLine(6, buf);
@@ -202,8 +227,8 @@ void runMeasurement() {
                          && std::abs(cw.forwardTravelIn) < kDeadTravelIn;
     const bool latDead = std::abs(ccw.lateralTravelIn) < kDeadTravelIn
                          && std::abs(cw.lateralTravelIn) < kDeadTravelIn;
-    if (fwdDead) screenLine(3, "   NO READING: forward wheel never turned - on the tiles? A/B cables?");
-    if (latDead) screenLine(6, "   NO READING: lateral wheel never turned - on the tiles? port 18?");
+    if (fwdDead) screenLine(3, "   NO READING: forward wheel never turned - on the tiles? plugged in?");
+    if (latDead) screenLine(6, "   NO READING: lateral wheel never turned - on the tiles? plugged in?");
 
     const bool consistent = fwdSpread < 0.25 && latSpread < 0.25;
     if (fwdDead || latDead) {
@@ -252,10 +277,9 @@ void showIdle() {
 // obvious BEFORE a measurement.
 void showLive() {
     char buf[80];
-    std::snprintf(buf, sizeof buf, "Forward wheel (A/B)    : %7.2f in   (%ld ticks)",
-                  forwardTravelIn(), static_cast<long>(forwardPod.get_value()));
+    std::snprintf(buf, sizeof buf, "Forward wheel : %7.2f in", forwardTravelIn());
     screenLine(10, buf);
-    std::snprintf(buf, sizeof buf, "Lateral wheel (port 18): %7.2f in", lateralTravelIn());
+    std::snprintf(buf, sizeof buf, "Lateral wheel : %7.2f in", lateralTravelIn());
     screenLine(11, buf);
     std::snprintf(buf, sizeof buf, "IMU heading:             %7.1f deg (CCW +)",
                   headingCcwRad() * 180.0 / kPi);
@@ -268,8 +292,8 @@ void initialize() {
     pros::screen::erase();
     screenLine(0, "Calibrating IMU - do not move the robot...");
     imu.reset(true);  // blocks ~2-3 s
-    forwardPod.reset();
-    lateralPod.reset_position();
+    startWheel(kForwardPort);
+    startWheel(kLateralPort);
     drive.set_brake_mode_all(pros::E_MOTOR_BRAKE_BRAKE);
 }
 
