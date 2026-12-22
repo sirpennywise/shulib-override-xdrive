@@ -24,7 +24,7 @@ The headline limitation, stated as many times as it takes:
   more: no loop closed, no wheel turned under motion control. Everything above the platform layer is verified host-side
   only, against a simulated plant and deliberately hostile simulated sensors
   ([Chapter 7](07-getting-set-up.md) explains the approach;
-  the [README](../../README.md#what-it-is-not-yet) states it third-heading-from-the-top).
+  the [library overview](../library-overview.md#what-it-is-not-yet) states it third-heading-from-the-top).
 - **It has booted on a brain, and that proves less than it sounds like.** On 2026-08-12 the
   package was uploaded to a V5 brain, where it started, built its entire object graph, and
   printed its diagnostics banner over USB. Worth knowing, because it means the build path works
@@ -93,7 +93,7 @@ The headline limitation, stated as many times as it takes:
   (HA-54); and the entire heading-accuracy story leans on an assumed IMU drift bound (HA-20)
   that is community folklore until measured.
 - **Consequently, the accuracy numbers are simulation numbers.** The measured sub-degree
-  heading performance ([README](../../README.md#how-verified-is-it)) is real
+  heading performance ([library overview](../library-overview.md#how-verified-is-it)) is real
   measurement — of a simulated robot under modeled hostility. It is evidence of sound logic,
   not a promise about the field.
 

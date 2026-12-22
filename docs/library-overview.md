@@ -1,4 +1,4 @@
-<img src="docs/assets/banner.png" alt="shulib">
+<img src="assets/banner.png" alt="shulib">
 
 **shulib** — the Seton Hall University VEX U team's autonomous-robotics library, rebuilt from
 the ground up for holonomic robots.
@@ -127,7 +127,7 @@ current state, so here it is, third heading from the top:
   library steering — once (2026-09-17, the team lead's report; no log was captured). **Nothing
   was ever steered.** None of it establishes anything about motion, accuracy, or control.
 - Every physical constant in the tree (gains, geometry, sensor noise) is a labeled stand-in.
-  [`docs/hardware-assumptions.md`](docs/hardware-assumptions.md) inventories them as falsifiable
+  [`docs/hardware-assumptions.md`](hardware-assumptions.md) inventories them as falsifiable
   claims, each with its blast radius if wrong and the measurement that settles it.
 - **A program now exists in which the robot measures its own drivetrain** — which ports drive,
   which way each motor is wired, which side each is on, the per-side inches per radian and the
@@ -139,7 +139,7 @@ current state, so here it is, third heading from the top:
   first reported tags to this project on 2026-11-20, as ids and boxes in shulib Drive's trace), and
   the library deliberately ships **no map of where the tags are** — that is your
   input, and nobody here can cite one. Its accuracy claims are simulation claims
-  ([chapter 14](docs/guide/14-what-it-cannot-do-yet.md) states exactly what was measured and on
+  ([chapter 14](guide/14-what-it-cannot-do-yet.md) states exactly what was measured and on
   what). No no-code routine authoring either — routines are written in C++ today.
 
 ## How verified is it?
@@ -369,30 +369,30 @@ Two structural rules, both enforced by CI grep-guards, keep the layers apart:
 
 ## Where to go next
 
-- **[`docs/guide/`](docs/guide/README.md) — the user guide.** Start here if you're new: what
+- **[`docs/guide/`](guide/README.md) — the user guide.** Start here if you're new: what
   the autonomous problem is, every concept from pose to PID in plain language, a full
   first-routine tutorial (every code example compiles and runs in the test suite), the API as
   prose, and how to read the diagnostics line by line. Written for a reader with no robotics
   background.
-- **[`docs/cookbook/`](docs/cookbook/README.md) — the recipe cookbook.** Read out of order, mid-task:
+- **[`docs/cookbook/`](cookbook/README.md) — the recipe cookbook.** Read out of order, mid-task:
   complete answers to "how do I write the routine I am writing right now" — a multi-goal side run,
   a bail-out when a grab fails, an alliance-partner wait, a tank routine, mixing tiers. Every recipe
   is compiled and run against the simulator on every build.
-- **[`docs/api/`](docs/api/README.md) — the API reference.** Generated from the headers, so it cannot
+- **[`docs/api/`](api/README.md) — the API reference.** Generated from the headers, so it cannot
   disagree with the code: one page per shipped header, plus an
-  [A–Z index](docs/api/all-entities.md) of every public type, member, nested type, free function,
+  [A–Z index](api/all-entities.md) of every public type, member, nested type, free function,
   constant and type alias. A public entity that ships undocumented fails the build, by name and
   line. If you are writing a routine you need two of those pages —
-  [`Chassis`](docs/api/chassis.md) and [`Routine`](docs/api/routine.md); the rest is the machinery
+  [`Chassis`](api/chassis.md) and [`Routine`](api/routine.md); the rest is the machinery
   underneath.
-- [`docs/roadmap.md`](docs/roadmap.md) — everything remaining, by milestone, with a
+- [`docs/roadmap.md`](roadmap.md) — everything remaining, by milestone, with a
   "you are here" (including what is deliberately *not* claimed yet).
-- [`docs/shulib-v2-master-plan.md`](docs/shulib-v2-master-plan.md) — the architecture and the
+- [`docs/shulib-v2-master-plan.md`](shulib-v2-master-plan.md) — the architecture and the
   reasoning behind every locked decision.
-- [`docs/hardware-assumptions.md`](docs/hardware-assumptions.md) — every hardware claim this
+- [`docs/hardware-assumptions.md`](hardware-assumptions.md) — every hardware claim this
   build rests on, which of them the bench has settled, and the measurement that settles each of
   the rest. (The register states its own count; this page deliberately does not carry one.)
-- [`docs/diagnostics-plan.md`](docs/diagnostics-plan.md) — the observability design.
+- [`docs/diagnostics-plan.md`](diagnostics-plan.md) — the observability design.
 - The headers themselves are written to be read — each one opens with *why it exists*, not
   just what it does. The guide points into them; going deeper than the guide means opening
   them.
@@ -422,7 +422,7 @@ If you're sending code, two rules — the same ones we hold ourselves to:
 
 ## License
 
-shulib is released under the [MIT License](LICENSE) — use it, modify it, ship it.
+shulib is released under the [MIT License](../LICENSE) — use it, modify it, ship it.
 
 ---
 

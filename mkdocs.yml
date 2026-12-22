@@ -400,6 +400,7 @@ nav:
 # END GENERATED API NAV
 
   - Project:
+      - Library overview: library-overview.md
       - Extend the library: guide/13-extending-the-library.md
       - How these pages stay true: how-the-docs-stay-true.md
       - Changelog: changelog.md

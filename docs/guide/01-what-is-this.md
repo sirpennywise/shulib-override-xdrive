@@ -66,7 +66,7 @@ handles everything underneath:
   tell you where and why. This sounds mundane; it is one of the best things about the library,
   and it has its own chapter ([Chapter 11](11-reading-the-diagnostics.md)).
 
-The [README](../../README.md) at the top of the repository is the summary version of all this,
+The [library overview](../library-overview.md) is the summary version of all this,
 with current test counts and build instructions.
 
 ## How it is tested

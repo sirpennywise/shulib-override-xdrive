@@ -57,7 +57,7 @@ cmake --build build/test -j        # compile everything
 ```
 
 The first build takes a few minutes (it is compiling the whole suite); later builds
-only recompile what changed. The [README](../../README.md) carries the same commands and is the
+only recompile what changed. The [library overview](../library-overview.md) carries the same commands and is the
 canonical copy if these ever drift.
 
 ## Reading the test output
@@ -102,7 +102,7 @@ when you contribute.
 
 ## The layout, and why it's split this way
 
-The [README](../../README.md#how-the-tree-is-laid-out) has the full annotated tree; here's the
+The [library overview](../library-overview.md#how-the-tree-is-laid-out) has the full annotated tree; here's the
 mental model, which matters more:
 
 - **`include/shulib/`** — the library itself. Everything under here is plain C++20 with **zero

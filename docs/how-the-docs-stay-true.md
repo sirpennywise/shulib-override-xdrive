@@ -83,7 +83,7 @@ those tests change, and [chapter 11](guide/11-reading-the-diagnostics.md) must f
 ## Facts policy: link, don't restate
 
 Test counts, register sizes, milestone statuses, freeze states — the guide links to the
-[README](../README.md), [roadmap](roadmap.md),
+[library overview](library-overview.md), [roadmap](roadmap.md),
 [Hardware Assumptions Register](hardware-assumptions.md), and
 [diagnostics plan](diagnostics-plan.md) rather than copying numbers. Where a number genuinely
 serves the prose (a transcript, a "57 as of 2026-08-10"), it's dated. If you find an undated
