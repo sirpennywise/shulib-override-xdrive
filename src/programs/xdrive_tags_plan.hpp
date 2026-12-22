@@ -110,6 +110,8 @@ public:
         if (!started_) {
             started_ = true;
             field_ = in.h;  // it starts facing goal 0: this heading is the field's 0
+            gx_ = in.x + 64.0 * std::cos(in.h);
+            gy_ = in.y + 64.0 * std::sin(in.h);
             enter(Phase::Look, in);
         }
         if (in.polled) {
@@ -207,14 +209,14 @@ public:
                     return lost(in);
                 }
                 const double off = std::atan2(left, fwd);
-                if (std::abs(off) < 0.05) {
+                if (std::abs(off) < 0.06) {
                     enter(Phase::Approach, in);  // holds this heading; the strafe does the rest
                     return {};
                 }
                 if (inPhase > 5.0) {
                     return fail("could not turn to face the tag", in);
                 }
-                return {0.0, 0.0, std::copysign(std::clamp(2.5 * std::abs(off), 0.25, 0.8), off)};
+                return {0.0, 0.0, std::copysign(std::clamp(2.5 * std::abs(off), 0.45, 0.8), off)};
             }
             case Phase::Approach: {
                 const double tagGap = fwd - kFrontIn;  // the camera's idea of the gap
@@ -247,18 +249,23 @@ public:
                 if (inPhase > 15.0) {
                     return fail("driving in took too long", in);
                 }
+                // Looser far out, where one pixel is ~0.15 in and it goes on correcting while it drives.
+                const double slack = std::max(0.4, 0.04 * fwd);
                 if (!committed_) {
                     if (unseen > 2.0) {
                         return lost(in);
                     }
-                    if (std::abs(left) > 0.4) {
+                    if (std::abs(left) > slack) {
                         lined_ = in.t;
                     }
                     committed_ = in.t - lined_ > 0.25;  // centred, and staying there
                 }
                 const double gap = believed || carried ? std::min(est, std::max(tagGap, kStopGapIn)) : tagGap;
                 return {committed_ ? std::clamp(1.5 * (gap - kStopGapIn), 2.0, 14.0) : 0.0,
-                        std::abs(left) < 0.15 ? 0.0 : std::clamp(2.0 * left, -10.0, 10.0), holdTurn};
+                        // At least 3 in/s: slower than about 1.5, the wheels do not turn at all.
+                        std::abs(left) < 0.6 * slack ? 0.0
+                                                     : std::copysign(std::clamp(2.0 * std::abs(left), 3.0, 10.0), left),
+                        holdTurn};
             }
             case Phase::BackUp:
                 if (moved > kBackUpIn - 0.2 || in.back < 2.0) {
@@ -315,7 +322,8 @@ private:
         if (++retries_ > 3) {
             return fail("kept losing the tag", in);
         }
-        enter(Phase::Search, in);
+        hits_ = 0;
+        enter(Phase::Pan, in);  // closer, still looking; Pan itself ends in the full turn
         return {};
     }
 

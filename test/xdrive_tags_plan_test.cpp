@@ -64,6 +64,10 @@ struct World {
             In in{.t = k * 0.01, .x = x, .y = y, .h = h, .polled = k % 3 == 0, .front = front()};
             late.push_back(look(t.wanted()));
             in.tag = late.front();
+            // Near the end of its range the tag comes and goes, and its place jumps by a pixel.
+            const double luck = std::fmod(std::abs(std::sin(k * 12.9898) * 43758.5453), 1.0);
+            if (in.tag.seen && in.tag.range > 0.8 * camRange * rangeScale && luck < 0.4) in.tag = {};
+            in.tag.bearing += (luck - 0.5) * 0.01;
             late.pop_front();
             const int id = t.wanted();
             const Out o = t.step(in);
@@ -74,9 +78,11 @@ struct World {
                 for (const Goal& g : goals) gap = std::min(gap, std::hypot(g.x - x, g.y - y) - kR - kFrontIn);
                 gaps.push_back(gap);
             }
-            v += (o.v - v) * 0.1;  // ~0.1 s to answer a command
-            vy += (o.vy - vy) * 0.1;
-            w += (o.w - w) * 0.1;
+            // Slow commands do not turn the wheels (field run 2: a 1 in/s strafe never moved it).
+            const bool stuck = std::abs(o.v) + std::abs(o.vy) + 5.2 * std::abs(o.w) < 1.6;
+            v += ((stuck ? 0.0 : o.v) - v) * 0.1;  // ~0.1 s to answer a command
+            vy += ((stuck ? 0.0 : o.vy) - vy) * 0.1;
+            w += ((stuck ? 0.0 : o.w) - w) * 0.1;
             x += (v * std::cos(h) - vy * std::sin(h)) * 0.01;
             y += (v * std::sin(h) + vy * std::cos(h)) * 0.01;
             h += w * 0.01;
