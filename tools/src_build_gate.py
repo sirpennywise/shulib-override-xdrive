@@ -27,6 +27,8 @@ $(error))
                                          config constant (src/robots/xdrive_config.hpp) built on
                                          robot::Robot by src/programs/xdrive_program.cpp
                                                               -DSHULIB_ROBOT_XDRIVE_INVENTED
+  xdrive-tags ROBOT=xdrive PROGRAM=tags  the X-drive's AprilTag goal test (src/programs/xdrive_tags.hpp)
+                                                              -DSHULIB_PROGRAM_TAGS
   tank        ROBOT=tank                 the 2026 tank chassis, robot two — boots the bench
                                          tester over its SIGNED chassis table
                                                               -DSHULIB_ROBOT_TANK_2026
@@ -527,12 +529,13 @@ ARM_GXX = "arm-none-eabi-g++"
 # Makefile's ROBOT and PROGRAM blocks and src/build_selection.hpp's #if chain (step 0 checks the
 # chain against them); a build added to one place and not the others fails here, which is the
 # point of having the tables.
-VARIANTS = ("bench", "xdrive", "tank", "tank-drive", "tank-calibrate", "tank-autontest",
+VARIANTS = ("bench", "xdrive", "xdrive-tags", "tank", "tank-drive", "tank-calibrate", "tank-autontest",
             "tank-competition", "tank-tune", "one", "one-drive", "one-calibrate", "one-autontest",
             "one-competition", "one-tune")
 BUILD_ARGS = {
     "bench": ("ROBOT=bench",),
     "xdrive": ("ROBOT=xdrive",),
+    "xdrive-tags": ("ROBOT=xdrive", "PROGRAM=tags"),
     "tank": ("ROBOT=tank",),
     "tank-drive": ("ROBOT=tank", "PROGRAM=drive"),
     "tank-calibrate": ("ROBOT=tank", "PROGRAM=calibrate"),
@@ -549,6 +552,7 @@ BUILD_ARGS = {
 VARIANT_DEFINES = {
     "bench": (),
     "xdrive": ("-DSHULIB_ROBOT_XDRIVE_INVENTED",),
+    "xdrive-tags": ("-DSHULIB_ROBOT_XDRIVE_INVENTED", "-DSHULIB_PROGRAM_TAGS"),
     "tank": ("-DSHULIB_ROBOT_TANK_2026",),
     "tank-drive": ("-DSHULIB_ROBOT_TANK_2026", "-DSHULIB_PROGRAM_DRIVE"),
     "tank-calibrate": ("-DSHULIB_ROBOT_TANK_2026", "-DSHULIB_PROGRAM_CALIBRATE"),
@@ -566,6 +570,7 @@ ALL_DEFINES = sorted({d for ds in VARIANT_DEFINES.values() for d in ds})
 VARIANT_BEACONS = {
     "bench": b"shulib-robot-variant=bench",
     "xdrive": b"shulib-robot-variant=xdrive",
+    "xdrive-tags": b"shulib-robot-variant=xdrive-tags",
     "tank": b"shulib-robot-variant=tank",
     "tank-drive": b"shulib-robot-variant=tank-drive",
     "tank-calibrate": b"shulib-robot-variant=tank-calibrate",
@@ -599,6 +604,7 @@ RETIRED_BEACONS = {b"shulib-robot-variant=tank-library": RETIRED_WHY}
 BUILD_ROBOT = {
     "bench": "BenchBot",
     "xdrive": "InventedXDrive",
+    "xdrive-tags": "InventedXDrive",
     "tank": "RobotTwo",
     "tank-drive": "RobotTwo",
     "tank-calibrate": "RobotTwo",
@@ -682,6 +688,7 @@ _STATIC_ASSERT = re.compile(r"\bstatic_assert\s*\(")
 BUILD_PROGRAM = {
     "bench": "BenchTests",
     "xdrive": "InventedXDrive",
+    "xdrive-tags": "XDriveTags",
     "tank": "BenchTests",
     "tank-drive": "Drive",
     "tank-calibrate": "Calibrate",
@@ -704,6 +711,7 @@ PROGRAM_ENTRY_SYMBOLS = {
                   "shulib::bench::runCalibrate"),
     "InventedXDrive": ("shulib::bench::xdriveInitialize", "shulib::bench::xdriveAutonomous",
                        "shulib::bench::runXdrive"),
+    "XDriveTags": ("shulib::bench::xdriveTagsInitialize", "shulib::bench::runXdriveTags"),
     "AutonTester": ("shulib::bench::autonTesterInitialize",),
     "Competition": ("shulib::bench::competitionInitialize", "shulib::bench::competitionDisabled",
                     "shulib::bench::competitionConnected", "shulib::bench::competitionAutonomous",
@@ -2195,7 +2203,7 @@ FACTS_COPY_SOURCE = "gate copy -- same as the placeholder, checked"
 COPY_SENTINEL = os.path.join("build", "SRC-GATE-COPY")
 #: EVERY program, classified — the ledger's needsStageB() restated (step 0's stage_table_problems() reads
 #: the C++ switch back and requires the two to agree, and every `Program` value to be in exactly one set).
-STAGE_B_PROGRAMS = frozenset({"Drive", "AutonTester", "Competition", "InventedXDrive", "Tune"})
+STAGE_B_PROGRAMS = frozenset({"Drive", "AutonTester", "Competition", "InventedXDrive", "XDriveTags", "Tune"})
 STAGE_A_ONLY_PROGRAMS = frozenset({"BenchTests", "Calibrate"})
 #: Which programs need a stage's facts — the ledger's needs() (test/robot_one_facts_test.cpp pins the C++).
 STAGE_PROGRAMS = {
@@ -3280,9 +3288,9 @@ def do_self_test():
     #     through to the bench tester ON THE BENCH BOT'S TABLES, and both beacons must fail it:
     #     the variant beacon (a bench build wearing the xdrive label) and the robot beacon (the
     #     bench bot's robot beacon present, the X-drive's absent).
-    xdrive_branch = "#if defined(SHULIB_ROBOT_XDRIVE_INVENTED)\ninline constexpr Program kProgram"
+    xdrive_branch = "#elif defined(SHULIB_ROBOT_XDRIVE_INVENTED)\ninline constexpr Program kProgram"
     with _replace(SELECTION_PATH, xdrive_branch,
-                  "#if defined(SHULIB_ROBOT_XDRIVE_INVENTED_BROKEN)\n"
+                  "#elif defined(SHULIB_ROBOT_XDRIVE_INVENTED_BROKEN)\n"
                   "inline constexpr Program kProgram"):
         b = run_build("xdrive")
         ok, problems = verdict("xdrive", b)

@@ -41,4 +41,9 @@ void xdriveAutonomous();
 /// powering nothing.
 void runXdrive();
 
+/// The APRILTAG GOAL TEST, `make ROBOT=xdrive PROGRAM=tags` (2026-12-21, src/programs/xdrive_tags.hpp):
+/// the same boot, and an opcontrol() that shows the camera and drives to the tagged goals on A.
+void xdriveTagsInitialize(const char* variantBeacon, const char* competitionStatusBits);
+void runXdriveTags();
+
 }  // namespace shulib::bench

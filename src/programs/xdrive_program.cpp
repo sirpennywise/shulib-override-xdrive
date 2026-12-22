@@ -42,6 +42,7 @@
 #include "programs/xdrive_program.hpp"
 #include "programs/xdrive_auton.hpp"
 #include "programs/xdrive_home.hpp"
+#include "programs/xdrive_tags.hpp"
 #include "programs/xdrive_tune.hpp"
 #include "programs/xdrive_wheel_cal.hpp"
 
@@ -328,9 +329,8 @@ void refuse(const char* why) {
 // it), and host-tested (test/driver_heading_test.cpp). (G1 Part 2c wrote it here a second time, deliberately, while T3 was
 // changing Teleop in parallel, and listed the merge as owed; T4 Part 1a made it.)
 
-}  // namespace
-
-void xdriveInitialize(const char* variantBeacon, const char* competitionStatusBits) {
+/// The boot both X-drive programs share (xdriveInitialize, xdriveTagsInitialize).
+void boot(const char* variantBeacon, const char* competitionStatusBits) {
     XDriveState& st = state();
     // ── the banner FIRST — the beacon and the competition status bits, before the graph boundary,
     //    as every other program prints them: a REFUSED boot (on every robot that exists) is the one
@@ -406,6 +406,32 @@ void xdriveInitialize(const char* variantBeacon, const char* competitionStatusBi
     log.log(hal::LogLevel::Info, kTag, kDriverLine);
 }
 
+/// Refused at boot: no graph exists, nothing is powered. Keep the reason on screen and idle.
+[[noreturn]] void idleRefused() {
+    paintRefusal(state().refusal);
+    while (true) {
+        pros::delay(250);
+    }
+}
+}  // namespace
+
+void xdriveInitialize(const char* variantBeacon, const char* competitionStatusBits) {
+    boot(variantBeacon, competitionStatusBits);
+}
+
+void xdriveTagsInitialize(const char* variantBeacon, const char* competitionStatusBits) {
+    boot(variantBeacon, competitionStatusBits);
+}
+
+void runXdriveTags() {
+    XDriveState& st = state();
+    if (!st.robot.has_value()) {
+        idleRefused();
+    }
+    xtags::run(*st.robot, *st.abort, *st.master, st.devices->distance(xtags::kFrontPort),
+               st.devices->distance(xhome::kBackPort));
+}
+
 void xdriveAutonomous() {
     XDriveState& st = state();
     if (!st.robot.has_value()) {
@@ -417,11 +443,7 @@ void xdriveAutonomous() {
 void runXdrive() {
     XDriveState& st = state();
     if (!st.robot.has_value()) {
-        // Refused at boot: no graph exists, nothing is powered. Keep the reason on screen and idle.
-        paintRefusal(st.refusal);
-        while (true) {
-            pros::delay(250);
-        }
+        idleRefused();
     }
     robot::Robot& r = *st.robot;
     st.devices->telemetry().log(hal::LogLevel::Info, kTag, kOpcontrolLive);

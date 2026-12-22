@@ -64,6 +64,9 @@ void initialize() {
         case Program::Calibrate:
             shulib::bench::calibrateInitialize(kVariantBeacon, bootStatusBits(bits, sizeof bits));
             return;
+        case Program::XDriveTags:
+            shulib::bench::xdriveTagsInitialize(kVariantBeacon, bootStatusBits(bits, sizeof bits));
+            return;
         case Program::InventedXDrive:
             shulib::bench::xdriveInitialize(kVariantBeacon, bootStatusBits(bits, sizeof bits));
             return;
@@ -91,6 +94,7 @@ void disabled() {
             shulib::bench::calibrateDisabled();  // the standard Calibrate's state screen (CAL1)
             return;
         case Program::InventedXDrive:
+        case Program::XDriveTags:
             return;
         case Program::AutonTester:
             // the tester's own task paints every state (one painter)
@@ -114,6 +118,7 @@ void competition_initialize() {
             shulib::bench::calibrateConnected();  // the standard Calibrate's state screen (CAL1)
             return;
         case Program::InventedXDrive:
+        case Program::XDriveTags:
             return;
         case Program::AutonTester:
             // the tester's own task paints every state (one painter)
@@ -138,6 +143,8 @@ void autonomous() {
             return;
         case Program::Calibrate:
             shulib::bench::calibrateAutonomous();  // the standard Calibrate's: no motion, ever (CAL1)
+            return;
+        case Program::XDriveTags:
             return;
         case Program::InventedXDrive:
             shulib::bench::xdriveAutonomous();  // one serial line; no screen, no motion
@@ -166,6 +173,9 @@ void opcontrol() {
             return;
         case Program::Calibrate:
             shulib::bench::runCalibrate();
+            return;
+        case Program::XDriveTags:
+            shulib::bench::runXdriveTags();
             return;
         case Program::InventedXDrive:
             shulib::bench::runXdrive();

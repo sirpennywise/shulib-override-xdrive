@@ -7,7 +7,7 @@
 // ═══ THE RULE ═════════════════════════════════════════════════════════════════════════
 // The build switches — SHULIB_ROBOT_XDRIVE_INVENTED, SHULIB_ROBOT_TANK_2026, SHULIB_ROBOT_ONE_2026
 // (robot one, ROB1-A 2026-11-11), SHULIB_PROGRAM_DRIVE,
-// SHULIB_PROGRAM_CALIBRATE, SHULIB_PROGRAM_AUTONTEST, SHULIB_PROGRAM_COMPETITION and SHULIB_PROGRAM_TUNE, set by the
+// SHULIB_PROGRAM_CALIBRATE, SHULIB_PROGRAM_AUTONTEST, SHULIB_PROGRAM_COMPETITION, SHULIB_PROGRAM_TUNE and SHULIB_PROGRAM_TAGS, set by the
 // Makefile's validated ROBOT and PROGRAM variables — are READ IN THIS FILE AND NOWHERE ELSE: not in
 // another src/ file, not in a
 // library header under include/shulib/ (every src/ file includes them, so they see the same -D
@@ -83,7 +83,7 @@
 #endif
 #if (defined(SHULIB_PROGRAM_DRIVE) + defined(SHULIB_PROGRAM_CALIBRATE) \
      + defined(SHULIB_PROGRAM_AUTONTEST) + defined(SHULIB_PROGRAM_COMPETITION) \
-     + defined(SHULIB_PROGRAM_TUNE)) > 1
+     + defined(SHULIB_PROGRAM_TUNE) + defined(SHULIB_PROGRAM_TAGS)) > 1
 #error "two PROGRAM defines are set at once -- select exactly one with make PROGRAM=..."
 #endif
 // The four programs past the bench tester need a robot with a driver file, autons and a record: robot
@@ -100,6 +100,9 @@
 #endif
 #if defined(SHULIB_PROGRAM_COMPETITION) && !defined(SHULIB_ROBOT_TANK_2026) && !defined(SHULIB_ROBOT_ONE_2026)
 #error "PROGRAM=competition needs ROBOT=tank or ROBOT=one -- the team's autons and driver files (src/team/) are robot two's and robot one's, and only they boot from a calibration record"
+#endif
+#if defined(SHULIB_PROGRAM_TAGS) && !defined(SHULIB_ROBOT_XDRIVE_INVENTED)
+#error "PROGRAM=tags needs ROBOT=xdrive -- it is the X-drive's AprilTag goal test"
 #endif
 // PROGRAM=tune (TUNE1-B1): a robot with a Tune branch in the chain below — one per robot in the
 // Makefile's MECHANISM_ROBOTS (a robot whose mechanism table is not empty). A robot that registers a
@@ -118,6 +121,7 @@ enum class Program {
     Drive,           ///< "shulib Drive" — a robot's driver file on the library (T4 Part 3; robot one since ROB1-A)
     Calibrate,       ///< "shulib Calibrate" — the robot measures itself
     InventedXDrive,  ///< the invented X-drive (HA-111)
+    XDriveTags,      ///< the X-drive's AprilTag goal test (src/programs/xdrive_tags.hpp)
     AutonTester,     ///< "shulib Auton Tester" — runs one of the team's autons from RUN (COMP-t)
     Competition,     ///< "shulib Competition" — the competition program (COMP-b)
     Tune,            ///< "shulib Tune" — live tuning of the robot's mechanisms (TUNE1-B1)
@@ -144,7 +148,11 @@ enum class RobotId {
 // select a program or a robot anywhere else, and never with a second chain. Each beacon is
 // referenced only through the selected branch's constant, so no other build's package can carry it
 // (the G1 Part 2 brief's landmine 10).
-#if defined(SHULIB_ROBOT_XDRIVE_INVENTED)
+#if defined(SHULIB_ROBOT_XDRIVE_INVENTED) && defined(SHULIB_PROGRAM_TAGS)
+inline constexpr Program kProgram = Program::XDriveTags;
+inline constexpr RobotId kRobotId = RobotId::InventedXDrive;
+inline constexpr char kVariantBeacon[] = "shulib-robot-variant=xdrive-tags";
+#elif defined(SHULIB_ROBOT_XDRIVE_INVENTED)
 inline constexpr Program kProgram = Program::InventedXDrive;
 inline constexpr RobotId kRobotId = RobotId::InventedXDrive;
 inline constexpr char kVariantBeacon[] = "shulib-robot-variant=xdrive";

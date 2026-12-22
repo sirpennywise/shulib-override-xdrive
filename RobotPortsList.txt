@@ -16,6 +16,7 @@ Left - Port 1
 Right - Port 3
 
 IMU - Port 5 
+AI Vision Sensor (AIVision1, front middle) - Port 7
 Wireless Radio - Port 19
 
 Reserved for shulib (keep EMPTY) - Port 21 (stand-in number for the 3-wire tracking encoder on A/B)

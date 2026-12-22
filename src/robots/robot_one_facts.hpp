@@ -131,6 +131,7 @@ constexpr bool needsStageB(Program p) {
         case Program::Competition:
         case Program::Tune:            // homes the cascade, jogs it unhomed, moves it to its first and last level
         case Program::InventedXDrive:  // never a robot-one build; classified so the switch is complete
+        case Program::XDriveTags:      // the same
             return true;
     }
     return true;  // a program nobody handled NEEDS Stage B (fail closed)

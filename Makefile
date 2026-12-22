@@ -241,8 +241,14 @@ ifeq ($(filter $(ROBOT),$(MECHANISM_ROBOTS)),)
 $(error PROGRAM=tune needs a ROBOT whose mechanism table is not empty — '$(ROBOT)' declares no mechanism (src/robots/mechanism_table.hpp), and the Tune program builds ONLY mechanisms; robots with mechanisms: $(MECHANISM_ROBOTS))
 endif
 override EXTRA_CXXFLAGS+=-DSHULIB_PROGRAM_TUNE
+else ifeq ($(PROGRAM),tags)
+# The X-drive's AprilTag goal test (2026-12-21, src/programs/xdrive_tags.hpp; slot 3).
+ifneq ($(ROBOT),xdrive)
+$(error PROGRAM=tags needs ROBOT=xdrive — it is the X-drive's AprilTag goal test, not '$(ROBOT)')
+endif
+override EXTRA_CXXFLAGS+=-DSHULIB_PROGRAM_TAGS
 else
-$(error unknown PROGRAM '$(PROGRAM)' — valid values: tester (default), drive, calibrate, autontest, competition, tune)
+$(error unknown PROGRAM '$(PROGRAM)' — valid values: tester (default), drive, calibrate, autontest, competition, tune, tags)
 endif
 
 # Pin the language standards to ones arm-none-eabi-gcc 13.2 accepts. The PROS template's common.mk

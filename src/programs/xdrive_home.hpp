@@ -25,6 +25,7 @@
 #include "shulib/chassis/chassis.hpp"
 #include "shulib/hal/controller.hpp"
 #include "shulib/hal/distance.hpp"
+#include "shulib/hal/pros/char_sink.hpp"
 #include "shulib/localization/axis.hpp"
 #include "shulib/robot/robot.hpp"
 #include "shulib/sequence/run_guard.hpp"
@@ -96,7 +97,7 @@ inline void backToWall(robot::Robot& r, sequence::RunGuard& guard, xauton::Abort
             ch.cancel();
             std::snprintf(line, 160, "home: back sensor lost the wall (last %.2f in) -- stopped", last);
             result = line;
-            std::printf("%s\n", line);
+            hal::pros::serialLine("%s", line);
             return;
         }
         if (!std::isnan(last) && last <= kStopGapIn) {
@@ -109,7 +110,7 @@ inline void backToWall(robot::Robot& r, sequence::RunGuard& guard, xauton::Abort
         ch.drive(math::ChassisSpeeds{units::Velocity{-v}, units::Velocity{vy}, units::AngularVelocity{w}},
                  math::Frame::Body);
         if (t % 10 == 0) {
-            std::printf("HOME back %.2f in  odom x %.2f y %.2f h %.1f\n", last, p.x().value(), p.y().value(),
+            hal::pros::serialLine("HOME back %.2f in  odom x %.2f y %.2f h %.1f", last, p.x().value(), p.y().value(),
                         p.heading().degrees());
         }
         guard.pace();
@@ -123,7 +124,7 @@ inline void backToWall(robot::Robot& r, sequence::RunGuard& guard, xauton::Abort
         r.localizer().seatAxis(localization::Axis::X, units::Length{sx});
         std::snprintf(line, 160, "home: at the wall; x re-seated %.2f -> %.2f in", ox, sx);
     }
-    std::printf("%s\n", line);
+    hal::pros::serialLine("%s", line);
 }
 
 /// Run the macro. The caller has stopped driver control (no motion active).
@@ -168,7 +169,7 @@ inline void run(robot::Robot& r, sequence::RunGuard& guard, xauton::AbortPacer& 
                 result = line;
                 return;
             }
-            std::printf("HOME from (%.1f, %.1f) h %.1f: %d legs, back sensor %.2f in\n", p.x().value(), p.y().value(),
+            hal::pros::serialLine("HOME from (%.1f, %.1f) h %.1f: %d legs, back sensor %.2f in", p.x().value(), p.y().value(),
                         p.heading().degrees(), pl.n, backReading(back));
             Pt at{p.x().value(), p.y().value()};
             for (int i = 0; i < pl.n; ++i) {
@@ -202,7 +203,7 @@ inline void run(robot::Robot& r, sequence::RunGuard& guard, xauton::AbortPacer& 
         std::snprintf(line, sizeof line, "home: stopped (%s)", abort.cause());
         result = line;
     }
-    std::printf("%s\n", result);
+    hal::pros::serialLine("%s", result);
     say(result == line ? hal::LogLevel::Warn : hal::LogLevel::Info, result);
 }
 
